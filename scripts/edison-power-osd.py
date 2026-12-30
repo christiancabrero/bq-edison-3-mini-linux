@@ -432,7 +432,12 @@ def main():
             return
 
     online, cap, status, volts, ma = get_power_state()
-    state = {"online": online, "cap": cap, "warned_low": False, "warned_crit": False, "last_crit_ts": 0.0}
+    init_vol, init_muted = get_volume()
+    state = {
+        "online": online, "cap": cap,
+        "warned_low": False, "warned_crit": False, "last_crit_ts": 0.0,
+        "vol_pct": init_vol, "vol_muted": init_muted, "last_hw_vol_ts": 0.0,
+    }
 
     tray = Gtk.StatusIcon()
     tray.set_from_pixbuf(make_tray_pixbuf(online, cap))
@@ -450,10 +455,14 @@ def main():
                 _, _, ev_type, code, val = struct.unpack(EV_FMT, data)
                 if ev_type == EV_KEY and val in (1, 2):
                     if code == KEY_VOLUMEUP:
+                        state["last_hw_vol_ts"] = time.monotonic()
                         pct, muted = adjust_volume("up")
+                        state["vol_pct"], state["vol_muted"] = pct, muted
                         osd.show_volume(pct, muted)
                     elif code == KEY_VOLUMEDOWN:
+                        state["last_hw_vol_ts"] = time.monotonic()
                         pct, muted = adjust_volume("down")
+                        state["vol_pct"], state["vol_muted"] = pct, muted
                         osd.show_volume(pct, muted)
         except BlockingIOError:
             pass
@@ -506,6 +515,20 @@ def main():
             check_low_battery(o, c, v)
         return True
 
+    def poll_volume():
+        # Detect volume changes made via touch slider (volumeicon / pavucontrol)
+        if time.monotonic() - state["last_hw_vol_ts"] < 0.45:
+            return True
+        pct, muted = get_volume()
+        if pct != state["vol_pct"] or muted != state["vol_muted"]:
+            state["vol_pct"], state["vol_muted"] = pct, muted
+            osd.show_volume(pct, muted)
+            if not muted and pct > 0:
+                subprocess.Popen(["/usr/local/bin/edison-volume.sh", "pop"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+
+    GLib.timeout_add(300, poll_volume)
     GLib.timeout_add(800, poll_power)
     GLib.timeout_add(4000, lambda: (check_low_battery(*get_power_state()[:2], get_power_state()[3]), False)[1])
     Gtk.main()

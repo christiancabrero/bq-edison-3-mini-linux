@@ -48,9 +48,10 @@ This suite is specifically engineered and verified on a **modern Linux 6.x kerne
 | **Gyroscope / Accel** | InvenSense MPU6050 / `INVN6500` 6-axis IMU | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Verified | 4-way calibrated auto-rotation + animated transition overlay |
 | **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Verified | Stable connection + ConnMan & `/proc/net/wireless` live signal widget |
 | **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ Verified | Auto-routes internal speakers instead of disconnected HDMI |
-| **Physical Buttons** | Volume Up (`115`), Volume Down (`114`), Power | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verified | Direct `evdev` listener in `edison-power-osd.py` with animated Volume OSD pill |
+| **Physical Buttons** | Volume Up (`115`), Volume Down (`114`), Power | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verified | Direct `evdev` listener in `edison-power-osd.py` with animated Volume OSD pill & pleasant pop feedback sound (both physical & touch volume) |
 | **PMIC / Battery** | X-Powers **AXP288** (`INT33F4:00` @ `0x34`) | `axp288_fuel_gauge`, `axp288_charger`, `axp288_adc` | ✅ Verified | Taskbar `%`, `V`/`mA` telemetry, plug/unplug OSD & low-voltage alerts |
 | **Storage / OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Verified | Plug-and-play automount for FAT32, exFAT, NTFS, ext4 |
+| **Cameras** | Front `GC0310` (`INT0310`) & Rear `GC2235` (`INT33F8`) via Intel **AtomISP2400** (`8086:0F38`, MIPI CSI-2) | `staging/atomisp` (internal) / `uvcvideo` (USB OTG) | ⚠️ USB OTG only | Internal MIPI cameras require a custom kernel (`CONFIG_INTEL_ATOMISP=m`), proprietary `shisp_2400b0_v21.bin` firmware & ACPI `_STA` override; **USB OTG webcams work plug-and-play** (`uvcvideo`) |
 | **Phantom Touch** | Stock BIOS `FTSC1000:00` entry | Blacklisted `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralized | Prevents bus/IRQ/reset GPIO conflicts with Goodix GT9271 |
 
 ---

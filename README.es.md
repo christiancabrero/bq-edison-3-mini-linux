@@ -48,9 +48,10 @@ Todo el conjunto está verificado sobre un **kernel Linux 6.x moderno** (`6.6.13
 | **Giroscopio / Acel.** | InvenSense MPU6050 / `INVN6500` 6 ejes | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Verificado | Autorrotación calibrada en 4 orientaciones + pantalla de transición al girar |
 | **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Verificado | Conexión estable + señal en tiempo real vía ConnMan y `/proc/net/wireless` |
 | **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ Verificado | Enrutado automático a altavoces internos en lugar del HDMI desconectado |
-| **Botones físicos** | Subir/Bajar volumen (`115`/`114`), Encendido | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verificado | Escucha directa `evdev` en `edison-power-osd.py` con pill animada de volumen |
+| **Botones físicos** | Subir/Bajar volumen (`115`/`114`), Encendido | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verificado | Escucha directa `evdev` en `edison-power-osd.py` con pill animada y sonido de feedback al subir/bajar volumen (físico y táctil) |
 | **PMIC / Batería** | X-Powers **AXP288** (`INT33F4:00` @ `0x34`) | `axp288_fuel_gauge`, `axp288_charger`, `axp288_adc` | ✅ Verificado | `%` en barra, `V`/`mA`, pills de cargador y avisos por bajo voltaje |
 | **Almacenamiento / OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Verificado | Montaje automático para FAT32, exFAT, NTFS y ext4 |
+| **Cámaras** | Frontal `GC0310` (`INT0310`) y Trasera `GC2235` (`INT33F8`) vía Intel **AtomISP2400** (`8086:0F38`, MIPI CSI-2) | `staging/atomisp` (internas) / `uvcvideo` (USB OTG) | ⚠️ Solo USB OTG | Las cámaras MIPI internas requieren kernel propio (`CONFIG_INTEL_ATOMISP=m`), firmware propietario `shisp_2400b0_v21.bin` y override ACPI `_STA`; **las webcams USB OTG funcionan plug-and-play** (`uvcvideo`) |
 | **Táctil fantasma** | Entrada BIOS `FTSC1000:00` | Blacklist `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralizado | Evita colisiones de bus, IRQ y pin reset con Goodix GT9271 |
 
 ---

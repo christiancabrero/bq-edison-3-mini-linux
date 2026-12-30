@@ -41,9 +41,10 @@ Testé sur **Linux `6.6.139-antix.1-amd64-smp` (base Debian 13 Trixie)** pour un
 | **Gyroscope** | InvenSense MPU6050 / `INVN6500` 6 axes | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Vérifié | Rotation auto 4 axes + écran animé de transition |
 | **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Vérifié | Connexion stable + télémétrie signal en direct |
 | **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ Vérifié | Routage automatique vers haut-parleurs internes |
-| **Boutons physiques** | Volume + / − (`115`/`114`), Power | `gpio-keys` + `axp20x-pek` | ✅ Vérifié | Écoute `evdev` directe + pill OSD volume |
+| **Boutons physiques** | Volume + / − (`115`/`114`), Power | `gpio-keys` + `axp20x-pek` | ✅ Vérifié | Écoute `evdev` directe + pill OSD et son de retour volume (boutons & tactile) |
 | **PMIC / Batterie** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ Vérifié | `%` barre, `V`/`mA`, alertes chargeur & basse tension |
 | **Stockage / OTG** | 16 Go eMMC + MicroSD + USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Vérifié | Montage automatique FAT32 / exFAT / NTFS / ext4 |
+| **Caméras** | Avant `GC0310` (`INT0310`) & Arrière `GC2235` (`INT33F8`) — Intel **AtomISP2400** (MIPI CSI-2) | `staging/atomisp` / `uvcvideo` | ⚠️ USB OTG uniquement | Caméras MIPI internes non actives sans noyau compilé (`CONFIG_INTEL_ATOMISP=m`) + firmware `shisp_2400b0_v21.bin` ; webcams USB OTG prêtes (`uvcvideo`) |
 | **Tactile fantôme** | Entrée BIOS `FTSC1000:00` | Blacklist `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralisé | Supprime les conflits bus/IRQ/reset |
 
 ---

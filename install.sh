@@ -16,6 +16,7 @@ AUTO_YES=0
 INSTALL_EXTRAS=0
 SCROLL_MODE="natural"
 
+# Parse CLI flags
 for arg in "$@"; do
   case "$arg" in
     --lang=*)      INSTALL_LANG="${arg#*=}" ;;
@@ -42,6 +43,7 @@ USAGE
   esac
 done
 
+# Language helper (default: en)
 detect_lang() {
   local raw="${INSTALL_LANG:-${EDISON_LANG:-${LC_ALL:-${LANG:-en}}}}"
   raw="$(printf "%s" "$raw" | tr '[:upper:]' '[:lower:]' | sed 's/[._-].*//' | tr -d ' \r\n')"
@@ -134,6 +136,7 @@ if [ ! -d "${TARGET_HOME}" ]; then
   exit 1
 fi
 
+# Interactive extras prompt if not --yes and not already passed
 if [ "${AUTO_YES}" -eq 0 ] && [ "${INSTALL_EXTRAS}" -eq 0 ]; then
   read -r -p "Install optional extras (GNOME Web AdBlock, Remmina RDP/VNC, exFAT/NTFS automount)? [y/N]: " ans || true
   case "${ans:-n}" in
@@ -141,6 +144,7 @@ if [ "${AUTO_YES}" -eq 0 ] && [ "${INSTALL_EXTRAS}" -eq 0 ]; then
   esac
 fi
 
+# --- 1. Packages ---
 msg step_pkgs
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -150,6 +154,7 @@ apt-get install -y --no-install-recommends \
   onboard yad xdotool xcompmgr feh x11-xserver-utils xinput \
   conky-std libglib2.0-bin fonts-noto-core
 
+# --- 2. Compile ACPI i2c-gpio SSDT override (/boot/acpi_goodix.cpio) ---
 msg step_acpi
 TMP_ACPI="$(mktemp -d)"
 trap 'rm -rf "$TMP_ACPI"' EXIT
@@ -158,6 +163,7 @@ iasl -p "${TMP_ACPI}/kernel/firmware/acpi/ssdt_goodix" "${REPO_DIR}/acpi/ssdt_go
 (cd "${TMP_ACPI}" && find kernel | cpio -H newc -o --quiet > /boot/acpi_goodix.cpio)
 chmod 644 /boot/acpi_goodix.cpio
 
+# --- 3. GRUB integration ---
 msg step_grub
 if [ -f /etc/default/grub ]; then
   cp -n /etc/default/grub /etc/default/grub.edison.bak || true
@@ -174,6 +180,7 @@ if [ -f /etc/default/grub ]; then
   update-grub || true
 fi
 
+# --- 4. Xorg, udev, modprobe, modules ---
 msg step_sys
 mkdir -p /etc/X11/xorg.conf.d /etc/udev/rules.d /etc/modprobe.d /etc/modules-load.d
 install -m 644 "${REPO_DIR}/config/xorg/10-edison-display.conf" /etc/X11/xorg.conf.d/
@@ -193,6 +200,7 @@ for mod in i2c-gpio goodix_ts uinput; do
   fi
 done
 
+# --- 5. Scripts & i18n ---
 msg step_bin
 mkdir -p /usr/local/lib/edison-i18n /etc/edison-touch
 install -m 644 "${REPO_DIR}/i18n/edison_i18n.py" /usr/local/lib/edison-i18n/
@@ -202,14 +210,40 @@ for f in "${REPO_DIR}/scripts/"*; do
   install -m 755 "$f" /usr/local/bin/
 done
 
+# Generate pleasant warm pop feedback WAV for volume changes (physical & touch)
+mkdir -p /usr/local/share/sounds
+python3 - << 'WAVEOF'
+import math, struct, wave
+sr = 48000
+dur = 0.075
+n = int(sr * dur)
+with wave.open("/usr/local/share/sounds/edison-vol-pop.wav", "w") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(sr)
+    frames = bytearray()
+    for i in range(n):
+        t = i / sr
+        env = math.sin(math.pi * min(1.0, t / 0.006)) if t < 0.006 else math.exp(-(t - 0.006) / 0.018)
+        f1 = 520.0 + 180.0 * math.exp(-t / 0.012)
+        s = (0.72 * math.sin(2.0 * math.pi * f1 * t)
+           + 0.22 * math.sin(2.0 * math.pi * (f1 * 2.0) * t)
+           + 0.06 * math.sin(2.0 * math.pi * (f1 * 3.0) * t)) * env * 0.55
+        frames += struct.pack("<h", max(-32767, min(32767, int(s * 32767))))
+    w.writeframes(frames)
+WAVEOF
+chmod 644 /usr/local/share/sounds/edison-vol-pop.wav
+
 echo "${UI_LANG}" > /etc/edison-touch/lang
 echo "scroll_mode=${SCROLL_MODE}" > /etc/edison-touch/touch.conf
 
+# Allow passwordless execution of touch-gestures.py and monitor-sensor for target user
 cat << SUDOEOF > /etc/sudoers.d/90-edison-touch
 ${TARGET_USER} ALL=(root) NOPASSWD: /usr/local/bin/touch-gestures.py, /usr/bin/monitor-sensor, /usr/bin/stdbuf, /usr/bin/nice
 SUDOEOF
 chmod 440 /etc/sudoers.d/90-edison-touch
 
+# --- 6. User desktop configs (IceWM, Onboard, Conky, input group) ---
 msg step_ui
 usermod -aG input "${TARGET_USER}" || true
 
@@ -225,6 +259,7 @@ install -m 644 "${REPO_DIR}/config/conky/conkyrc" "${TARGET_HOME}/.conkyrc"
 install -m 644 "${REPO_DIR}/config/onboard/EdisonTouch.theme" "${TARGET_HOME}/.local/share/onboard/themes/"
 install -m 644 "${REPO_DIR}/config/onboard/EdisonTouch.colors" "${TARGET_HOME}/.local/share/onboard/themes/"
 
+# Merge touch-friendly IceWM prefoverride settings cleanly
 touch "${TARGET_HOME}/.icewm/prefoverride"
 while IFS= read -r line; do
   [ -z "$line" ] && continue
@@ -237,6 +272,7 @@ while IFS= read -r line; do
   fi
 done < "${REPO_DIR}/config/icewm/prefoverride"
 
+# Wallpaper fill-height default for antiX / zzzFM
 if [ -f "${TARGET_HOME}/.desktop-session/wallpaper.conf" ]; then
   sed -i 's/^STYLE=.*/STYLE=fill/' "${TARGET_HOME}/.desktop-session/wallpaper.conf"
 fi
@@ -248,6 +284,7 @@ if [ -f "${TARGET_HOME}/.config/zzzfm/session" ]; then
   fi
 fi
 
+# Add startup hooks (antiX ~/.desktop-session/startup or generic ~/.icewm/startup)
 STARTUP_FILE="${TARGET_HOME}/.desktop-session/startup"
 [ ! -f "$STARTUP_FILE" ] && STARTUP_FILE="${TARGET_HOME}/.icewm/startup"
 touch "$STARTUP_FILE"
@@ -272,6 +309,7 @@ chown -R "${TARGET_USER}:${TARGET_USER}" \
   "${TARGET_HOME}/.conkyrc" \
   "${STARTUP_FILE}"
 
+# --- 7. Optional extras ---
 msg step_extra
 if [ "${INSTALL_EXTRAS}" -eq 1 ]; then
   apt-get install -y --no-install-recommends \
@@ -279,6 +317,7 @@ if [ "${INSTALL_EXTRAS}" -eq 1 ]; then
     udevil exfatprogs ntfs-3g || true
 fi
 
+# Reload udev rules
 udevadm control --reload-rules 2>/dev/null || true
 
 echo ""

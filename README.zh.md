@@ -41,9 +41,10 @@
 | **陀螺仪 / 加速度** | InvenSense MPU6050 / `INVN6500` 六轴 | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ 已验证 | 四向自动旋转 + 全屏旋转过渡动画 |
 | **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ 已验证 | 稳定联网 + 桌面实时信号质量条 |
 | **音频** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ 已验证 | 自动路由至内置扬声器 |
-| **物理按键** | 音量加/减 (`115`/`114`)、电源键 | `gpio-keys` + `axp20x-pek` | ✅ 已验证 | `evdev` 直接监听 + 音量动画提示条 |
+| **物理按键** | 音量加/减 (`115`/`114`)、电源键 | `gpio-keys` + `axp20x-pek` | ✅ 已验证 | `evdev` 直接监听 + 音量动画提示条与清脆提示音（物理按键与触控滑块均支持） |
 | **电源管理 PMIC** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 已验证 | 任务栏百分比、电压/电流、插拔与低电量提示 |
 | **存储与 OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ 已验证 | FAT32 / exFAT / NTFS / ext4 即插即用 |
+| **摄像头** | 前置 `GC0310` (`INT0310`) 与后置 `GC2235` (`INT33F8`) — Intel **AtomISP2400** (MIPI) | `staging/atomisp` / `uvcvideo` | ⚠️ 仅支持 USB OTG | 内置 MIPI 摄像头需自编译开启 `CONFIG_INTEL_ATOMISP=m`、专有固件 `shisp_2400b0_v21.bin` 及 ACPI `_STA` 覆盖；USB OTG 摄像头 (`uvcvideo`) 即插即用 |
 | **无效 BIOS 节点** | BIOS 残留 `FTSC1000:00` | 屏蔽 `i2c_hid_acpi` / `i2c_hid` | ✅ 已隔离 | 避免与 Goodix GT9271 总线/复位冲突 |
 
 ---
