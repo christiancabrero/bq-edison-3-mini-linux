@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<color_scheme name="EdisonTouch" format="2.1">
+    <window type="key-popup">
+        <color element="border" rgb="#38bdf8" opacity="1.0"/>
+    </window>
+    <layer> <color element="background" rgb="#0f172a" opacity="0.95"/> </layer>
+    <layer> <color element="background" rgb="#0f172a" opacity="0.95"/> </layer>
+    <layer> <color element="background" rgb="#0f172a" opacity="0.95"/> </layer>
+
+    <key_group>
+        <color element="fill"   rgb="#1e293b"/>
+        <color element="fill"   rgb="#2563eb" pressed="true"/>
+        <color element="fill"   rgb="#1d4ed8" active="true"/>
+        <color element="fill"   rgb="#334155" hover="true"/>
+        <color element="fill"   rgb="#0284c7" locked="true"/>
+        <color element="stroke" rgb="#334155"/>
+        <color element="stroke" rgb="#60a5fa" pressed="true"/>
+        <color element="label"  rgb="#f8fafc"/>
+        <color element="label"  rgb="#ffffff" pressed="true"/>
+        <color element="label"  rgb="#ffffff" active="true"/>
+        <color element="dwell-progress" rgb="#38bdf8"/>
+
+        <key_group>
+            <color element="fill"   rgb="#162238"/>
+            <color element="fill"   rgb="#2563eb" pressed="true"/>
+            <color element="fill"   rgb="#2563eb" active="true"/>
+            <color element="fill"   rgb="#0284c7" locked="true"/>
+            <color element="stroke" rgb="#334155"/>
+            <color element="label"  rgb="#93c5fd"/>
+            <color element="label"  rgb="#ffffff" pressed="true"/>
+            <color element="label"  rgb="#ffffff" active="true"/>
+            LCTL, RCTL, LALT, RALT, LWIN, RWIN, LFSH, RTSH, CAPS,
+            TAB, BKSP, DELE, INS, HOME, END, PGUP, PGDN,
+            LEFT, RGHT, UP, DOWN, ESC,
+            layer0, layer1, layer2, layer3,
+            hide, showclick, settings, preferences, quit,
+            F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
+        </key_group>
+
+        <key_group>
+            <color element="fill"   rgb="#2563eb"/>
+            <color element="fill"   rgb="#3b82f6" pressed="true"/>
+            <color element="stroke" rgb="#60a5fa"/>
+            <color element="label"  rgb="#ffffff"/>
+            RTRN, move
+        </key_group>
+
+        <key_group>
+            <color element="fill"   rgb="#24344d"/>
+            <color element="fill"   rgb="#2563eb" pressed="true"/>
+            <color element="stroke" rgb="#3b4d6b"/>
+            <color element="label"  rgb="#cbd5e1"/>
+            SPCE
+        </key_group>
+    </key_group>
+</color_scheme>

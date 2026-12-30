@@ -1,0 +1,3 @@
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="80860F41:*", ATTR{power/control}="on"
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="80860F41:03", RUN+="/bin/sh -c 'echo 80860F41:03 > /sys/bus/platform/drivers/i2c_designware/unbind 2>/dev/null || true'"
+ACTION=="add|change", SUBSYSTEM=="i2c", KERNEL=="i2c-GDIX1001:*", ATTR{power/control}="on"

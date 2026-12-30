@@ -1,0 +1,58 @@
+background yes
+short_units yes
+cpu_avg_samples 2
+net_avg_samples 2
+out_to_console no
+override_utf8_locale yes
+use_xft yes
+xftfont Noto Sans:bold:size=9
+own_window yes
+own_window_transparent yes
+own_window_hints undecorated,below,sticky,skip_taskbar
+own_window_type normal
+xftalpha 1.0
+update_interval 2
+double_buffer yes
+minimum_size 190
+maximum_width 205
+draw_shades no
+draw_outline no
+draw_borders no
+stippled_borders 0
+border_width 1
+default_color e2e8f0
+color4 fbbf24
+color7 4ade80
+color8 38bdf8
+color9 2563eb
+alignment top_right
+gap_x 18
+gap_y 24
+use_spacer right
+no_buffers yes
+if_up_strictness address
+uppercase no
+
+TEXT
+${alignc}${color8}${font Noto Sans:bold:size=13}${time %H:%M}${font}${color}
+${alignc}${time %a %d %b}  |  ${uptime_short}
+
+${color8}${execi 30 /usr/local/bin/edison-status-info.sh tr hdr_power}${color} ${hr 1}
+${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_state}${alignr}${color7}${execi 3 /usr/local/bin/edison-status-info.sh bat_state}${color}
+${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_level}${alignr}${color8}${execi 3 /usr/local/bin/edison-status-info.sh bat_pct}%${color}
+${color7}${execbar 7,195 /usr/local/bin/edison-status-info.sh bat_pct}${color}
+${alignc}${color4}${execi 3 /usr/local/bin/edison-status-info.sh bat_power}${color}
+
+${color8}${execi 30 /usr/local/bin/edison-status-info.sh tr hdr_wifi}${color} ${hr 1}
+${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_net}${alignr}${execi 5 /usr/local/bin/edison-status-info.sh wifi_ssid}
+IP:${alignr}${color8}${execi 5 /usr/local/bin/edison-status-info.sh wifi_ip}${color}
+${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_signal}${alignr}${execi 5 /usr/local/bin/edison-status-info.sh wifi_qual}%
+${color8}${execbar 6,195 /usr/local/bin/edison-status-info.sh wifi_qual}${color}
+${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_up} ${upspeed wlan0}${alignr}${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_down} ${downspeed wlan0}
+${color9}${upspeedgraph wlan0 22,94 38bdf8 2563eb}${alignr}${downspeedgraph wlan0 22,94 4ade80 2563eb}${color}
+
+${color8}${execi 30 /usr/local/bin/edison-status-info.sh tr hdr_sys}${color} ${hr 1}
+CPU: ${cpu}% (${freq} MHz)${alignr}${color8}${cpubar 6,62}${color}
+RAM:${alignr}$mem / $memmax
+ZRAM:${alignr}$swap / $swapmax
+${execi 30 /usr/local/bin/edison-status-info.sh tr lbl_disk}${alignr}${fs_used /} / ${fs_size /}
