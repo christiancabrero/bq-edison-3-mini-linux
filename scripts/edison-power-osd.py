@@ -69,6 +69,7 @@ def get_power_state():
 def get_wifi_state():
     """Return (connected, quality_pct, ssid, ip_addr, gw_ip)."""
     iface = "wlan0"
+    # Detect active wireless interface if not wlan0
     try:
         with open("/proc/net/wireless") as f:
             lines = f.readlines()[2:]
@@ -87,6 +88,7 @@ def get_wifi_state():
                     parts = line.split()
                     if len(parts) >= 3:
                         raw_q = float(parts[2].rstrip("."))
+                        # Some drivers report /70, r8723bs reports /100
                         qual = int(round(raw_q))
                         if qual > 100:
                             qual = 100
@@ -502,18 +504,18 @@ class UnifiedOSD(Gtk.Window):
 def make_battery_text_pixbuf(online, cap):
     """
     Plain text-only battery percentage ("XX%"), no battery icon.
-    Matches IceWM ClockFontNameXft="Noto Sans:size=12:bold" (~16px at 96 DPI)
-    with generous horizontal padding to separate taskbar tray items cleanly.
+    Uses a 1:1 square canvas so IceWM's XEMBED tray never squishes text horizontally,
+    matching IceWM ClockFontNameXft="Noto Sans:size=12:bold" visually pixel-for-pixel.
     """
-    w, h = 64, 34
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    size = 40
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     cr = cairo.Context(surf)
     cr.set_source_rgba(0, 0, 0, 0)
     cr.paint()
 
     txt = f"{cap}%"
     cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    cr.set_font_size(16.0)
+    cr.set_font_size(14.5 if cap >= 100 else 18.0)
     ext = cr.text_extents(txt)
 
     if online:
@@ -523,21 +525,21 @@ def make_battery_text_pixbuf(online, cap):
     else:
         cr.set_source_rgba(0.886, 0.910, 0.941, 1.0)
 
-    x = (w - ext.width) / 2.0 - ext.x_bearing
-    y = (h - ext.height) / 2.0 - ext.y_bearing
+    x = (size - ext.width) / 2.0 - ext.x_bearing
+    y = (size - ext.height) / 2.0 - ext.y_bearing
     cr.move_to(x, y)
     cr.show_text(txt)
-    return Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+    return Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
 
 
 def make_wifi_arc_pixbuf(connected, qual, ping_ok):
     """
-    White triangular fan of 4 signal segments (base dot + 3 curved arcs).
+    White triangular fan of 4 signal segments (base dot + 3 curved arcs) on a 1:1
+    square canvas so arcs remain perfectly circular and well-spaced in IceWM's tray.
     Attenuated / dimmed whenever disconnected, zero signal, or no ping.
-    Includes clean horizontal padding to keep bottom-right tray icons spaced apart.
     """
-    w, h = 44, 34
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    size = 40
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     cr = cairo.Context(surf)
     cr.set_source_rgba(0, 0, 0, 0)
     cr.paint()
@@ -558,25 +560,25 @@ def make_wifi_arc_pixbuf(connected, qual, ping_ok):
 
     dim_alpha = 0.22
 
-    cx = w / 2.0
-    cy = h - 7.5
+    cx = size / 2.0
+    cy = size - 10.5
     half_angle = math.radians(40)
     a_start = -math.pi / 2.0 - half_angle
     a_end = -math.pi / 2.0 + half_angle
 
-    cr.arc(cx, cy, 2.35, 0, 2 * math.pi)
+    cr.arc(cx, cy, 2.3, 0, 2 * math.pi)
     cr.set_source_rgba(1.0, 1.0, 1.0, bright_alpha if active_segs >= 1 else dim_alpha)
     cr.fill()
 
     cr.set_line_width(2.5)
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
-    for idx, radius in enumerate((7.2, 12.2, 17.2), start=2):
+    for idx, radius in enumerate((7.0, 11.8, 16.6), start=2):
         alpha = bright_alpha if active_segs >= idx else dim_alpha
         cr.set_source_rgba(1.0, 1.0, 1.0, alpha)
         cr.arc(cx, cy, radius, a_start, a_end)
         cr.stroke()
 
-    return Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+    return Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
 
 
 def main():
@@ -630,12 +632,14 @@ def main():
         "wifi_key": None,
     }
 
+    # Tray Icon 1: Text-only Battery % (matches IceWM clock font size)
     bat_tray = Gtk.StatusIcon()
     bat_tray.set_from_pixbuf(make_battery_text_pixbuf(online, cap))
     bat_tray.set_tooltip_text(tr("battery_tooltip", cap=cap, status=status, v=volts))
     bat_tray.set_visible(True)
     bat_tray.connect("activate", lambda _i: osd.show_power(*get_power_state()[:2], get_power_state()[3]))
 
+    # Tray Icon 2: Custom White 4-Arc Segmented Wi-Fi indicator
     wifi_tray = Gtk.StatusIcon()
     wifi_tray.set_from_pixbuf(make_wifi_arc_pixbuf(w_conn, w_qual, state["wifi_ping"]))
     wifi_tray.set_visible(True)
@@ -661,6 +665,7 @@ def main():
 
     update_wifi_tray()
 
+    # Background non-blocking ping checker thread (every 10s when connected)
     def wifi_ping_loop():
         while True:
             if state["wifi_conn"]:
