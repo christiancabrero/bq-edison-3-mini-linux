@@ -109,11 +109,8 @@ def get_bt_state():
 
 
 def open_bluetooth_ui():
-    if os.path.exists("/usr/local/bin/edison-bluetooth-ui.py"):
-        subprocess.Popen(["/usr/local/bin/edison-bluetooth-ui.py"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return
-    for cmd in (["blueman-manager"], ["desktop-defaults-run", "-t", "bluetoothctl"]):
+    # Prefer the proven native blueman-manager UI (already included in antiX)
+    for cmd in (["blueman-manager"], ["blueberry"], ["desktop-defaults-run", "-t", "bluetoothctl"]):
         if shutil.which(cmd[0]):
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
