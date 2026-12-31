@@ -14,11 +14,13 @@ get_scroll_mode() {
 }
 
 set_scroll_mode() {
-  echo "scroll_mode=$1" > "$TOUCH_CFG"
+  local mode="$1"
+  echo "scroll_mode=$mode" > "$TOUCH_CFG"
 }
 
 set_ui_lang() {
-  echo "$1" > "$LANG_CFG"
+  local lang="$1"
+  echo "$lang" > "$LANG_CFG"
   if pgrep -x conky >/dev/null 2>&1; then
     pkill -x conky 2>/dev/null; sleep 0.2; setsid conky </dev/null >/dev/null 2>&1 &
   fi
@@ -52,7 +54,7 @@ case "$CUR_LANG" in
 esac
 
 read -r SW SH < <(xdotool getdisplaygeometry 2>/dev/null || echo "1280 800")
-YAD_W=460; YAD_H=340
+YAD_W=460; YAD_H=380
 YAD_X=$(( (SW - YAD_W) / 2 )); YAD_Y=20
 
 CHOICE=$(yad --list --title="$(edison_tr tcfg_title)" \
@@ -62,6 +64,7 @@ CHOICE=$(yad --list --title="$(edison_tr tcfg_title)" \
   "scroll-natural" "$(edison_tr tcfg_scroll_nat)$NAT_TAG" \
   "scroll-normal"  "$(edison_tr tcfg_scroll_nor)$NOR_TAG" \
   "rotate"         "$(edison_tr tcfg_rotate)" \
+  "update-suite"   "$(edison_tr tcfg_update_suite)" \
   "lang-en"        "EN  English (Default)$L_EN" \
   "lang-es"        "ES  Español$L_ES" \
   "lang-fr"        "FR  Français$L_FR" \
@@ -73,6 +76,7 @@ case "$CHOICE" in
   scroll-natural) set_scroll_mode natural ;;
   scroll-normal)  set_scroll_mode normal ;;
   rotate)         /usr/local/bin/tablet-rotate-next.sh ;;
+  update-suite)   setsid /usr/local/bin/edison-update-suite.sh --gui </dev/null >/dev/null 2>&1 & ;;
   lang-en)        set_ui_lang en ;;
   lang-es)        set_ui_lang es ;;
   lang-fr)        set_ui_lang fr ;;

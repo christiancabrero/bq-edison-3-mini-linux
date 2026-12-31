@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight i18n catalog for bq Edison 3 Mini Linux scripts (default: en)."""
+"""Lightweight i18n catalog for antiX Touch / bq Edison 3 Mini scripts (default: en)."""
 import os
 
 SUPPORTED = ("en", "es", "fr", "zh", "ja")
@@ -22,6 +22,27 @@ STRINGS = {
         "crit_bat_line2": "Connect the charger as soon as possible",
         "scroll_natural": "Natural scroll",
         "scroll_normal": "Normal scroll",
+        "wifi_tray_disconnected": "Wi-Fi: Disconnected (tap to open network settings)",
+        "wifi_tray_noping": "Wi-Fi: {ssid} ({qual}%) - No internet/ping ({ip})",
+        "wifi_tray_connected": "Wi-Fi: {ssid} ({qual}%) - Online ({ip})",
+        "cam_title": "antiX Touch Camera",
+        "cam_front_label": "Front Camera (OV2680)",
+        "cam_rear_label": "Rear Camera",
+        "cam_no_device": "No camera detected (/dev/video*)",
+        "cam_starting": "Starting camera...",
+        "cam_error": "Camera error: {err}",
+        "cam_wait_preview": "Waiting for camera preview...",
+        "cam_photo_saved": "Photo saved: {name}",
+        "cam_rec_started": "Recording video...",
+        "cam_rec_failed": "Could not start video recording (check ffmpeg)",
+        "cam_video_saved": "Video saved: {name}",
+        "cam_rec_stopped": "Recording stopped",
+        "cam_only_one": "Only 1 camera is currently active",
+        "cam_btn_gallery": "Gallery",
+        "cam_btn_photo": "Photo",
+        "cam_btn_video": "Video",
+        "cam_btn_stop": "Stop",
+        "cam_btn_switch": "Switch",
     },
     "es": {
         "rotating": "Girando pantalla...",
@@ -40,6 +61,27 @@ STRINGS = {
         "crit_bat_line2": "Conecta el cargador cuanto antes",
         "scroll_natural": "Desplazamiento natural",
         "scroll_normal": "Desplazamiento normal",
+        "wifi_tray_disconnected": "Wi-Fi: Desconectado (toca para abrir ajustes de red)",
+        "wifi_tray_noping": "Wi-Fi: {ssid} ({qual}%) - Sin conexión/ping ({ip})",
+        "wifi_tray_connected": "Wi-Fi: {ssid} ({qual}%) - Conectado ({ip})",
+        "cam_title": "Cámara antiX Touch",
+        "cam_front_label": "Cámara frontal (OV2680)",
+        "cam_rear_label": "Cámara trasera",
+        "cam_no_device": "No se detectó ninguna cámara (/dev/video*)",
+        "cam_starting": "Iniciando cámara...",
+        "cam_error": "Error de cámara: {err}",
+        "cam_wait_preview": "Esperando vista previa de cámara...",
+        "cam_photo_saved": "Foto guardada: {name}",
+        "cam_rec_started": "Grabando vídeo...",
+        "cam_rec_failed": "No se pudo iniciar la grabación (revisa ffmpeg)",
+        "cam_video_saved": "Vídeo guardado: {name}",
+        "cam_rec_stopped": "Grabación detenida",
+        "cam_only_one": "Solo hay 1 cámara activa en este momento",
+        "cam_btn_gallery": "Galería",
+        "cam_btn_photo": "Foto",
+        "cam_btn_video": "Vídeo",
+        "cam_btn_stop": "Parar",
+        "cam_btn_switch": "Cambiar",
     },
     "fr": {
         "rotating": "Rotation de l'écran...",
@@ -58,6 +100,27 @@ STRINGS = {
         "crit_bat_line2": "Branchez le chargeur dès que possible",
         "scroll_natural": "Défilement naturel",
         "scroll_normal": "Défilement normal",
+        "wifi_tray_disconnected": "Wi-Fi : Déconnecté (touchez pour les paramètres réseau)",
+        "wifi_tray_noping": "Wi-Fi : {ssid} ({qual}%) - Pas d'accès/ping ({ip})",
+        "wifi_tray_connected": "Wi-Fi : {ssid} ({qual}%) - En ligne ({ip})",
+        "cam_title": "Caméra antiX Touch",
+        "cam_front_label": "Caméra avant (OV2680)",
+        "cam_rear_label": "Caméra arrière",
+        "cam_no_device": "Aucune caméra détectée (/dev/video*)",
+        "cam_starting": "Démarrage de la caméra...",
+        "cam_error": "Erreur caméra : {err}",
+        "cam_wait_preview": "En attente de l'aperçu...",
+        "cam_photo_saved": "Photo enregistrée : {name}",
+        "cam_rec_started": "Enregistrement vidéo...",
+        "cam_rec_failed": "Impossible de démarrer l'enregistrement (vérifiez ffmpeg)",
+        "cam_video_saved": "Vidéo enregistrée : {name}",
+        "cam_rec_stopped": "Enregistrement arrêté",
+        "cam_only_one": "Une seule caméra active actuellement",
+        "cam_btn_gallery": "Galerie",
+        "cam_btn_photo": "Photo",
+        "cam_btn_video": "Vidéo",
+        "cam_btn_stop": "Stop",
+        "cam_btn_switch": "Basculer",
     },
     "zh": {
         "rotating": "正在旋转屏幕...",
@@ -76,6 +139,27 @@ STRINGS = {
         "crit_bat_line2": "请尽快连接充电器",
         "scroll_natural": "自然滚动",
         "scroll_normal": "传统滚动",
+        "wifi_tray_disconnected": "Wi-Fi：未连接（点击打开网络设置）",
+        "wifi_tray_noping": "Wi-Fi：{ssid} ({qual}%) - 无网络连接/无 ping ({ip})",
+        "wifi_tray_connected": "Wi-Fi：{ssid} ({qual}%) - 已联网 ({ip})",
+        "cam_title": "antiX Touch 相机",
+        "cam_front_label": "前置摄像头 (OV2680)",
+        "cam_rear_label": "后置摄像头",
+        "cam_no_device": "未检测到摄像头 (/dev/video*)",
+        "cam_starting": "正在启动摄像头...",
+        "cam_error": "摄像头错误：{err}",
+        "cam_wait_preview": "正在等待预览画面...",
+        "cam_photo_saved": "照片已保存：{name}",
+        "cam_rec_started": "正在录像...",
+        "cam_rec_failed": "无法开始录像（请检查 ffmpeg）",
+        "cam_video_saved": "视频已保存：{name}",
+        "cam_rec_stopped": "已停止录像",
+        "cam_only_one": "当前仅检测到 1 个可用摄像头",
+        "cam_btn_gallery": "相册",
+        "cam_btn_photo": "拍照",
+        "cam_btn_video": "录像",
+        "cam_btn_stop": "停止",
+        "cam_btn_switch": "切换",
     },
     "ja": {
         "rotating": "画面を回転しています...",
@@ -94,14 +178,37 @@ STRINGS = {
         "crit_bat_line2": "至急、充電器を接続してください",
         "scroll_natural": "ナチュラルスクロール",
         "scroll_normal": "通常スクロール",
+        "wifi_tray_disconnected": "Wi-Fi: 未接続（タップしてネットワーク設定を開く）",
+        "wifi_tray_noping": "Wi-Fi: {ssid} ({qual}%) - 応答なし ({ip})",
+        "wifi_tray_connected": "Wi-Fi: {ssid} ({qual}%) - オンライン ({ip})",
+        "cam_title": "antiX Touch カメラ",
+        "cam_front_label": "フロントカメラ (OV2680)",
+        "cam_rear_label": "リアカメラ",
+        "cam_no_device": "カメラが見つかりません (/dev/video*)",
+        "cam_starting": "カメラを起動しています...",
+        "cam_error": "カメラエラー: {err}",
+        "cam_wait_preview": "プレビューを待機しています...",
+        "cam_photo_saved": "写真を保存しました: {name}",
+        "cam_rec_started": "録画を開始しました...",
+        "cam_rec_failed": "録画を開始できませんでした (ffmpeg を確認)",
+        "cam_video_saved": "動画を保存しました: {name}",
+        "cam_rec_stopped": "録画を停止しました",
+        "cam_only_one": "現在有効なカメラは 1 台のみです",
+        "cam_btn_gallery": "ギャラリー",
+        "cam_btn_photo": "写真",
+        "cam_btn_video": "動画",
+        "cam_btn_stop": "停止",
+        "cam_btn_switch": "切替",
     },
 }
+
 
 def _parse_code(raw):
     if not raw:
         return None
     code = raw.strip().lower().split(".")[0].split("_")[0].split("-")[0]
     return code if code in SUPPORTED else None
+
 
 def get_lang():
     c = _parse_code(os.environ.get("EDISON_LANG", ""))
@@ -122,6 +229,7 @@ def get_lang():
         if c:
             return c
     return "en"
+
 
 def tr(key, **kwargs):
     lang = get_lang()

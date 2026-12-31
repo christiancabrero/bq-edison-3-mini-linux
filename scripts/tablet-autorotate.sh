@@ -5,6 +5,10 @@ export XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
 LOCKFILE="/tmp/edison_autorotate.lock"
 OVERLAY_PID_FILE="/tmp/edison_rot_overlay.pid"
 
+WP_DIR="/usr/local/share/wallpapers/antix-touch"
+WP_LANDSCAPE="$WP_DIR/antix-touch-landscape.jpg"
+WP_PORTRAIT="$WP_DIR/antix-touch-portrait.jpg"
+
 get_output() {
   xrandr --query 2>/dev/null | awk "/ connected/{print \$1; exit}"
 }
@@ -42,10 +46,11 @@ stop_overlay() {
 }
 
 apply_background() {
+  local rot="${1:-$(get_current_rot)}"
   local wp_conf="$HOME/.desktop-session/wallpaper.conf"
   local zzz_sess="$HOME/.config/zzzfm/session"
   local wp_color="0f172a"
-  local show_wp="0"
+  local show_wp=""
   local wp_img=""
 
   if [ -f "$wp_conf" ]; then
@@ -57,19 +62,50 @@ apply_background() {
   fi
   [ -z "$wp_color" ] && wp_color="0f172a"
 
-  if [ "$show_wp" = "1" ] && [ -n "$wp_img" ] && [ -f "$wp_img" ]; then
-    if grep -q "^wallpaper_mode=" "$zzz_sess" 2>/dev/null; then
-      sed -i "s/^wallpaper_mode=.*/wallpaper_mode=4/" "$zzz_sess"
-    else
-      sed -i "/^show_wallpaper=/a wallpaper_mode=4" "$zzz_sess" 2>/dev/null || true
-    fi
-    feh --bg-fill "$wp_img" 2>/dev/null || true
-  else
-    xprop -root -remove _XROOTPMAP_ID 2>/dev/null || true
-    xprop -root -remove ESETROOT_PMAP_ID 2>/dev/null || true
-    sed -i "s/^show_wallpaper=.*/show_wallpaper=0/" "$zzz_sess" 2>/dev/null || true
-    xsetroot -solid "#$wp_color" 2>/dev/null || true
+  if [ -z "$show_wp" ] && [ -f "$WP_LANDSCAPE" ]; then
+    show_wp="1"
+    wp_img="$WP_LANDSCAPE"
   fi
+
+  if [ "$show_wp" = "1" ]; then
+    if [ -z "$wp_img" ] || [[ "$wp_img" == "$WP_DIR/antix-touch-"* ]]; then
+      case "$rot" in
+        normal|inverted)
+          [ -f "$WP_PORTRAIT" ] && wp_img="$WP_PORTRAIT"
+          ;;
+        *)
+          [ -f "$WP_LANDSCAPE" ] && wp_img="$WP_LANDSCAPE"
+          ;;
+      esac
+    fi
+
+    if [ -n "$wp_img" ] && [ -f "$wp_img" ]; then
+      if [ -f "$zzz_sess" ]; then
+        if grep -q "^wallpaper=" "$zzz_sess" 2>/dev/null; then
+          sed -i "s|^wallpaper=.*|wallpaper=$wp_img|" "$zzz_sess"
+        else
+          echo "wallpaper=$wp_img" >> "$zzz_sess"
+        fi
+        if grep -q "^wallpaper_mode=" "$zzz_sess" 2>/dev/null; then
+          sed -i "s/^wallpaper_mode=.*/wallpaper_mode=4/" "$zzz_sess"
+        else
+          sed -i "/^show_wallpaper=/a wallpaper_mode=4" "$zzz_sess" 2>/dev/null || true
+        fi
+      fi
+      if [ -f "$wp_conf" ]; then
+        if grep -q "^IMAGE=" "$wp_conf" 2>/dev/null; then
+          sed -i "s|^IMAGE=.*|IMAGE=$wp_img|" "$wp_conf"
+        fi
+      fi
+      feh --bg-fill "$wp_img" 2>/dev/null || true
+      return
+    fi
+  fi
+
+  xprop -root -remove _XROOTPMAP_ID 2>/dev/null || true
+  xprop -root -remove ESETROOT_PMAP_ID 2>/dev/null || true
+  [ -f "$zzz_sess" ] && sed -i "s/^show_wallpaper=.*/show_wallpaper=0/" "$zzz_sess" 2>/dev/null || true
+  xsetroot -solid "#$wp_color" 2>/dev/null || true
 }
 
 apply_xrandr() {
@@ -121,7 +157,7 @@ apply_xrandr() {
     sudo nohup env DISPLAY=:0 XAUTHORITY="$XAUTHORITY" nice -n -20 /usr/local/bin/touch-gestures.py >/tmp/touch_gestures.log 2>&1 </dev/null &
   fi
 
-  apply_background
+  apply_background "$rot"
   setsid zzzfm --desktop </dev/null >/dev/null 2>&1 &
 
   pkill -x conky 2>/dev/null || true

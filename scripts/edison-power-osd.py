@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
-Edison Power, Low-Battery Warning & Volume OSD + Taskbar Battery Tray Indicator (GTK3 + Cairo)
-Multi-language (default: en; supports en, es, fr, zh, ja via edison_i18n).
+Edison Power, Low-Battery Warning & Volume OSD + Clean Taskbar Indicators (GTK3 + Cairo)
+- Text-only Battery percentage ("XX%") matching IceWM clock font size (12pt bold)
+- Custom White 4-Arc Triangular Wi-Fi signal icon (dimmed on disconnect / no signal / no ping)
+- Generous horizontal tray icon padding so bottom-right taskbar icons breathe cleanly
+- Multi-language (default: en; supports en, es, fr, zh, ja via edison_i18n)
 """
 import os
 import sys
@@ -11,6 +14,8 @@ import glob
 import fcntl
 import struct
 import signal
+import shutil
+import threading
 import subprocess
 
 sys.path.insert(0, "/usr/local/lib/edison-i18n")
@@ -37,17 +42,20 @@ CRIT_BAT_PCT = 10
 CRIT_BAT_V   = 3.52
 CRIT_REPEAT_SEC = 120.0
 
+
 def read_int(path, default=0):
     try:
         return int(open(path).read().strip())
     except Exception:
         return default
 
+
 def read_str(path, default=""):
     try:
         return open(path).read().strip()
     except Exception:
         return default
+
 
 def get_power_state():
     online = read_int(f"{CH_DIR}/online", 0) == 1
@@ -56,6 +64,126 @@ def get_power_state():
     uv = read_int(f"{FG_DIR}/voltage_now", 0)
     ua = abs(read_int(f"{FG_DIR}/current_now", 0))
     return online, cap, status, uv / 1e6, ua / 1e3
+
+
+def get_wifi_state():
+    """Return (connected, quality_pct, ssid, ip_addr, gw_ip)."""
+    iface = "wlan0"
+    try:
+        with open("/proc/net/wireless") as f:
+            lines = f.readlines()[2:]
+        for line in lines:
+            if ":" in line:
+                iface = line.split(":", 1)[0].strip()
+                break
+    except Exception:
+        pass
+
+    qual = 0
+    try:
+        with open("/proc/net/wireless") as f:
+            for line in f.readlines()[2:]:
+                if line.strip().startswith(iface + ":"):
+                    parts = line.split()
+                    if len(parts) >= 3:
+                        raw_q = float(parts[2].rstrip("."))
+                        qual = int(round(raw_q))
+                        if qual > 100:
+                            qual = 100
+                    break
+    except Exception:
+        pass
+
+    ip_addr = ""
+    gw_ip = ""
+    try:
+        out = subprocess.check_output(
+            ["ip", "-4", "addr", "show", iface],
+            text=True, stderr=subprocess.DEVNULL, timeout=1.5
+        )
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("inet "):
+                ip_addr = line.split()[1].split("/")[0]
+                break
+    except Exception:
+        pass
+
+    if ip_addr:
+        try:
+            r_out = subprocess.check_output(
+                ["ip", "-4", "route", "show", "default"],
+                text=True, stderr=subprocess.DEVNULL, timeout=1.5
+            )
+            for line in r_out.splitlines():
+                parts = line.split()
+                if "via" in parts:
+                    gw_ip = parts[parts.index("via") + 1]
+                    break
+        except Exception:
+            pass
+
+    ssid = ""
+    if ip_addr or qual > 0:
+        try:
+            c_out = subprocess.check_output(
+                ["connmanctl", "services"],
+                text=True, stderr=subprocess.DEVNULL, timeout=1.5
+            )
+            for line in c_out.splitlines():
+                if line.startswith("*"):
+                    s = line.split(None, 1)[1] if len(line.split(None, 1)) > 1 else ""
+                    if "wifi_" in s:
+                        ssid = s.split("wifi_")[0].strip()
+                        break
+        except Exception:
+            pass
+        if not ssid:
+            try:
+                iw_out = subprocess.check_output(
+                    ["iw", "dev", iface, "link"],
+                    text=True, stderr=subprocess.DEVNULL, timeout=1.5
+                )
+                for line in iw_out.splitlines():
+                    if "SSID:" in line:
+                        ssid = line.split("SSID:", 1)[1].strip()
+                        break
+            except Exception:
+                pass
+
+    connected = bool(ip_addr)
+    return connected, max(0, min(100, qual)), ssid, ip_addr, gw_ip
+
+
+def check_ping_ok(gw_ip):
+    """Quick non-blocking check whether network has real ping reachability."""
+    targets = ["1.1.1.1"]
+    if gw_ip:
+        targets.append(gw_ip)
+    for host in targets:
+        try:
+            rc = subprocess.run(
+                ["ping", "-c", "1", "-W", "2", host],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3.0
+            ).returncode
+            if rc == 0:
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def open_wifi_settings():
+    for cmd in (
+        ["connman-ui-gtk"],
+        ["connman-gtk"],
+        ["antix-wifi-switch"],
+        ["desktop-defaults-run", "-t", "ceni"],
+    ):
+        if shutil.which(cmd[0]):
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+
 
 def adjust_volume(direction):
     env = os.environ.copy()
@@ -74,6 +202,7 @@ def adjust_volume(direction):
     except Exception:
         return 50, False
 
+
 def get_volume():
     env = os.environ.copy()
     env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
@@ -88,6 +217,7 @@ def get_volume():
         return max(0, min(100, int(round(val * 100)))), muted
     except Exception:
         return 50, False
+
 
 def find_volume_event_fds():
     fds = []
@@ -105,6 +235,7 @@ def find_volume_event_fds():
             pass
     return fds
 
+
 def draw_rounded_rect(cr, x, y, w, h, r):
     cr.new_sub_path()
     cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
@@ -112,6 +243,7 @@ def draw_rounded_rect(cr, x, y, w, h, r):
     cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
     cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
     cr.close_path()
+
 
 class UnifiedOSD(Gtk.Window):
     def __init__(self):
@@ -366,41 +498,86 @@ class UnifiedOSD(Gtk.Window):
         cr.move_to(tx, 68)
         cr.show_text(sub)
 
-def make_tray_pixbuf(online, cap):
-    w, h = 44, 24
+
+def make_battery_text_pixbuf(online, cap):
+    """
+    Plain text-only battery percentage ("XX%"), no battery icon.
+    Matches IceWM ClockFontNameXft="Noto Sans:size=12:bold" (~16px at 96 DPI)
+    with generous horizontal padding to separate taskbar tray items cleanly.
+    """
+    w, h = 64, 34
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
     cr = cairo.Context(surf)
     cr.set_source_rgba(0, 0, 0, 0)
     cr.paint()
 
-    if online:        r, g, b = 0.29, 0.87, 0.50
-    elif cap <= 15:   r, g, b = 0.97, 0.35, 0.35
-    elif cap <= 35:   r, g, b = 0.98, 0.75, 0.14
-    else:             r, g, b = 0.22, 0.74, 0.97
-
-    draw_rounded_rect(cr, 1, 3, 38, 18, 4)
-    cr.set_source_rgba(0.08, 0.12, 0.20, 0.95)
-    cr.fill_preserve()
-    cr.set_line_width(1.6)
-    cr.set_source_rgba(r, g, b, 0.95)
-    cr.stroke()
-    cr.rectangle(40, 8, 3, 8)
-    cr.set_source_rgba(r, g, b, 0.95)
-    cr.fill()
-
-    fw = max(2, 34 * (cap / 100.0))
-    draw_rounded_rect(cr, 3, 5, fw, 14, 2)
-    cr.set_source_rgba(r, g, b, 0.32)
-    cr.fill()
-
-    txt = f"{cap}%" if not online else f"+{cap}"
+    txt = f"{cap}%"
     cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    cr.set_font_size(10.5)
+    cr.set_font_size(16.0)
     ext = cr.text_extents(txt)
-    cr.set_source_rgba(0.98, 0.99, 1.0, 1.0)
-    cr.move_to(20 - ext.width / 2 - ext.x_bearing, 12 + ext.height / 2)
+
+    if online:
+        cr.set_source_rgba(0.45, 0.94, 0.62, 1.0)
+    elif cap <= 15:
+        cr.set_source_rgba(0.98, 0.44, 0.44, 1.0)
+    else:
+        cr.set_source_rgba(0.886, 0.910, 0.941, 1.0)
+
+    x = (w - ext.width) / 2.0 - ext.x_bearing
+    y = (h - ext.height) / 2.0 - ext.y_bearing
+    cr.move_to(x, y)
     cr.show_text(txt)
     return Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+
+
+def make_wifi_arc_pixbuf(connected, qual, ping_ok):
+    """
+    White triangular fan of 4 signal segments (base dot + 3 curved arcs).
+    Attenuated / dimmed whenever disconnected, zero signal, or no ping.
+    Includes clean horizontal padding to keep bottom-right tray icons spaced apart.
+    """
+    w, h = 44, 34
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    cr = cairo.Context(surf)
+    cr.set_source_rgba(0, 0, 0, 0)
+    cr.paint()
+
+    if not connected or qual <= 0:
+        active_segs = 0
+        bright_alpha = 0.24
+    else:
+        if qual >= 75:
+            active_segs = 4
+        elif qual >= 50:
+            active_segs = 3
+        elif qual >= 25:
+            active_segs = 2
+        else:
+            active_segs = 1
+        bright_alpha = 0.98 if ping_ok else 0.34
+
+    dim_alpha = 0.22
+
+    cx = w / 2.0
+    cy = h - 7.5
+    half_angle = math.radians(40)
+    a_start = -math.pi / 2.0 - half_angle
+    a_end = -math.pi / 2.0 + half_angle
+
+    cr.arc(cx, cy, 2.35, 0, 2 * math.pi)
+    cr.set_source_rgba(1.0, 1.0, 1.0, bright_alpha if active_segs >= 1 else dim_alpha)
+    cr.fill()
+
+    cr.set_line_width(2.5)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    for idx, radius in enumerate((7.2, 12.2, 17.2), start=2):
+        alpha = bright_alpha if active_segs >= idx else dim_alpha
+        cr.set_source_rgba(1.0, 1.0, 1.0, alpha)
+        cr.arc(cx, cy, radius, a_start, a_end)
+        cr.stroke()
+
+    return Gdk.pixbuf_get_from_surface(surf, 0, 0, w, h)
+
 
 def main():
     signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -433,19 +610,74 @@ def main():
 
     online, cap, status, volts, ma = get_power_state()
     init_vol, init_muted = get_volume()
+    w_conn, w_qual, w_ssid, w_ip, w_gw = get_wifi_state()
+
     state = {
-        "online": online, "cap": cap,
-        "warned_low": False, "warned_crit": False, "last_crit_ts": 0.0,
-        "vol_pct": init_vol, "vol_muted": init_muted, "last_hw_vol_ts": 0.0,
+        "online": online,
+        "cap": cap,
+        "warned_low": False,
+        "warned_crit": False,
+        "last_crit_ts": 0.0,
+        "vol_pct": init_vol,
+        "vol_muted": init_muted,
+        "last_hw_vol_ts": 0.0,
+        "wifi_conn": w_conn,
+        "wifi_qual": w_qual,
+        "wifi_ssid": w_ssid,
+        "wifi_ip": w_ip,
+        "wifi_gw": w_gw,
+        "wifi_ping": w_conn,
+        "wifi_key": None,
     }
 
-    tray = Gtk.StatusIcon()
-    tray.set_from_pixbuf(make_tray_pixbuf(online, cap))
-    tray.set_tooltip_text(tr("battery_tooltip", cap=cap, status=status, v=volts))
-    tray.set_visible(True)
-    tray.connect("activate", lambda _i: osd.show_power(*get_power_state()[:2], get_power_state()[3]))
+    bat_tray = Gtk.StatusIcon()
+    bat_tray.set_from_pixbuf(make_battery_text_pixbuf(online, cap))
+    bat_tray.set_tooltip_text(tr("battery_tooltip", cap=cap, status=status, v=volts))
+    bat_tray.set_visible(True)
+    bat_tray.connect("activate", lambda _i: osd.show_power(*get_power_state()[:2], get_power_state()[3]))
+
+    wifi_tray = Gtk.StatusIcon()
+    wifi_tray.set_from_pixbuf(make_wifi_arc_pixbuf(w_conn, w_qual, state["wifi_ping"]))
+    wifi_tray.set_visible(True)
+    wifi_tray.connect("activate", lambda _i: open_wifi_settings())
+
+    def update_wifi_tray():
+        conn = state["wifi_conn"]
+        qual = state["wifi_qual"]
+        ping_ok = state["wifi_ping"]
+        ssid = state["wifi_ssid"]
+        ip_addr = state["wifi_ip"]
+        key = (conn, qual // 10, ping_ok, ssid, ip_addr)
+        if key != state["wifi_key"]:
+            state["wifi_key"] = key
+            wifi_tray.set_from_pixbuf(make_wifi_arc_pixbuf(conn, qual, ping_ok))
+            if not conn:
+                tip = tr("wifi_tray_disconnected")
+            elif not ping_ok:
+                tip = tr("wifi_tray_noping", ssid=ssid or "Wi-Fi", qual=qual, ip=ip_addr)
+            else:
+                tip = tr("wifi_tray_connected", ssid=ssid or "Wi-Fi", qual=qual, ip=ip_addr)
+            wifi_tray.set_tooltip_text(tip)
+
+    update_wifi_tray()
+
+    def wifi_ping_loop():
+        while True:
+            if state["wifi_conn"]:
+                ok = check_ping_ok(state["wifi_gw"])
+                if ok != state["wifi_ping"]:
+                    state["wifi_ping"] = ok
+                    GLib.idle_add(lambda: (update_wifi_tray(), False)[1])
+            else:
+                if state["wifi_ping"]:
+                    state["wifi_ping"] = False
+                    GLib.idle_add(lambda: (update_wifi_tray(), False)[1])
+            time.sleep(10.0)
+
+    threading.Thread(target=wifi_ping_loop, daemon=True).start()
 
     vol_fds = find_volume_event_fds()
+
     def on_key_event(fd, cond):
         try:
             while True:
@@ -500,8 +732,8 @@ def main():
             state["online"] = o
             state["cap"] = c
             osd.show_power(o, c, v)
-            tray.set_from_pixbuf(make_tray_pixbuf(o, c))
-            tray.set_tooltip_text(tr("battery_tooltip", cap=c, status=st, v=v))
+            bat_tray.set_from_pixbuf(make_battery_text_pixbuf(o, c))
+            bat_tray.set_tooltip_text(tr("battery_tooltip", cap=c, status=st, v=v))
             if not o:
                 GLib.timeout_add(2700, lambda: (check_low_battery(*get_power_state()[:2], get_power_state()[3]), False)[1])
             else:
@@ -510,13 +742,24 @@ def main():
         else:
             if c != state["cap"]:
                 state["cap"] = c
-                tray.set_from_pixbuf(make_tray_pixbuf(o, c))
-                tray.set_tooltip_text(tr("battery_tooltip", cap=c, status=st, v=v))
+                bat_tray.set_from_pixbuf(make_battery_text_pixbuf(o, c))
+                bat_tray.set_tooltip_text(tr("battery_tooltip", cap=c, status=st, v=v))
             check_low_battery(o, c, v)
         return True
 
+    def poll_wifi():
+        c, q, s, ip, gw = get_wifi_state()
+        state["wifi_conn"] = c
+        state["wifi_qual"] = q
+        state["wifi_ssid"] = s
+        state["wifi_ip"] = ip
+        state["wifi_gw"] = gw
+        if not c:
+            state["wifi_ping"] = False
+        update_wifi_tray()
+        return True
+
     def poll_volume():
-        # Detect volume changes made via touch slider (volumeicon / pavucontrol)
         if time.monotonic() - state["last_hw_vol_ts"] < 0.45:
             return True
         pct, muted = get_volume()
@@ -530,8 +773,10 @@ def main():
 
     GLib.timeout_add(300, poll_volume)
     GLib.timeout_add(800, poll_power)
+    GLib.timeout_add(3000, poll_wifi)
     GLib.timeout_add(4000, lambda: (check_low_battery(*get_power_state()[:2], get_power_state()[3]), False)[1])
     Gtk.main()
+
 
 if __name__ == "__main__":
     main()

@@ -15,14 +15,13 @@ ensure_speakers_default() {
 
 play_vol_sound() {
   [ -f "$SOUND_FILE" ] || return 0
-  # Debounce rapid repeats (>= 75ms between pops)
   local now_ms last_ms=0 ts_file="/tmp/edison_vol_snd.ms"
   now_ms=$(date +%s%3N 2>/dev/null || echo 0)
   [ -f "$ts_file" ] && last_ms=$(cat "$ts_file" 2>/dev/null || echo 0)
-  if [ $((now_ms - last_ms)) -ge 75 ]; then
+  if [ $((now_ms - last_ms)) -ge 95 ]; then
     echo "$now_ms" > "$ts_file" 2>/dev/null || true
     if command -v pw-play >/dev/null 2>&1; then
-      (pw-play --volume=0.85 "$SOUND_FILE" >/dev/null 2>&1 &)
+      (pw-play --volume=0.38 "$SOUND_FILE" >/dev/null 2>&1 &)
     elif command -v aplay >/dev/null 2>&1; then
       (aplay -q "$SOUND_FILE" >/dev/null 2>&1 &)
     fi

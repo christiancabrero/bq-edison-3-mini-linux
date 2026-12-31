@@ -23,6 +23,7 @@ edison_tr() {
   local key="$1"
   local lang="${EDISON_I18N_LANG:-$(edison_get_lang)}"
   case "${lang}:${key}" in
+    # --- Conky / Status ---
     en:hdr_power) echo "BATTERY & POWER" ;;
     es:hdr_power) echo "BATERÍA Y ENERGÍA" ;;
     fr:hdr_power) echo "BATTERIE ET ÉNERGIE" ;;
@@ -113,6 +114,7 @@ edison_tr() {
     zh:no_ip) echo "无 IP" ;;
     ja:no_ip) echo "IP なし" ;;
 
+    # --- Onboard Keyboard Menu ---
     en:kbd_title) echo "Touch Keyboard Options" ;;
     es:kbd_title) echo "Opciones del Teclado Táctil" ;;
     fr:kbd_title) echo "Options du clavier tactile" ;;
@@ -245,6 +247,7 @@ edison_tr() {
     zh:btn_apply) echo "应用" ;;
     ja:btn_apply) echo "適用" ;;
 
+    # --- Touch Settings Menu ---
     en:tcfg_title) echo "Touch & Interface Settings" ;;
     es:tcfg_title) echo "Ajustes Táctiles e Idioma" ;;
     fr:tcfg_title) echo "Paramètres tactiles et langue" ;;
@@ -274,6 +277,49 @@ edison_tr() {
     fr:tcfg_active) echo "[Actif]" ;;
     zh:tcfg_active) echo "[当前]" ;;
     ja:tcfg_active) echo "[有効]" ;;
+
+    en:tcfg_update_suite) echo "⬇  Update antiX Touch scripts from GitHub" ;;
+    es:tcfg_update_suite) echo "⬇  Actualizar scripts antiX Touch desde GitHub" ;;
+    fr:tcfg_update_suite) echo "⬇  Mettre à jour les scripts antiX Touch (GitHub)" ;;
+    zh:tcfg_update_suite) echo "⬇  从 GitHub 更新 antiX Touch 脚本" ;;
+    ja:tcfg_update_suite) echo "⬇  GitHub から antiX Touch スクリプトを更新" ;;
+
+    # --- Script Suite Updater ---
+    en:upd_title) echo "antiX Touch Script Updater" ;;
+    es:upd_title) echo "Actualizador de Scripts antiX Touch" ;;
+    fr:upd_title) echo "Mise à jour des scripts antiX Touch" ;;
+    zh:upd_title) echo "antiX Touch 脚本更新器" ;;
+    ja:upd_title) echo "antiX Touch スクリプト更新" ;;
+
+    en:upd_downloading) echo "Downloading latest antiX Touch scripts from GitHub..." ;;
+    es:upd_downloading) echo "Descargando los últimos scripts antiX Touch desde GitHub..." ;;
+    fr:upd_downloading) echo "Téléchargement des derniers scripts antiX Touch depuis GitHub..." ;;
+    zh:upd_downloading) echo "正在从 GitHub 下载最新的 antiX Touch 脚本..." ;;
+    ja:upd_downloading) echo "GitHub から最新の antiX Touch スクリプトをダウンロード中..." ;;
+
+    en:upd_installing) echo "Installing updated scripts, translations, and theme..." ;;
+    es:upd_installing) echo "Instalando scripts, traducciones y tema actualizados..." ;;
+    fr:upd_installing) echo "Installation des scripts, traductions et thème mis à jour..." ;;
+    zh:upd_installing) echo "正在安装更新后的脚本、语言包与主题..." ;;
+    ja:upd_installing) echo "更新されたスクリプト・翻訳・テーマをインストール中..." ;;
+
+    en:upd_done) echo "antiX Touch scripts updated! Official OS updates continue via apt." ;;
+    es:upd_done) echo "¡Scripts antiX Touch actualizados! Las actualizaciones del SO siguen vía apt oficial." ;;
+    fr:upd_done) echo "Scripts antiX Touch mis à jour ! Le système continue de se mettre à jour via apt." ;;
+    zh:upd_done) echo "antiX Touch 脚本已更新！系统组件仍通过官方 apt 仓库更新。" ;;
+    ja:upd_done) echo "antiX Touch スクリプトを更新しました！OS本体は公式 apt 経由で更新されます。" ;;
+
+    en:upd_err_net) echo "Could not reach GitHub. Check your Wi-Fi connection and try again." ;;
+    es:upd_err_net) echo "No se pudo conectar con GitHub. Revisa tu conexión Wi-Fi e inténtalo de nuevo." ;;
+    fr:upd_err_net) echo "Impossible de joindre GitHub. Vérifiez votre Wi-Fi et réessayez." ;;
+    zh:upd_err_net) echo "无法连接 GitHub，请检查 Wi-Fi 网络后重试。" ;;
+    ja:upd_err_net) echo "GitHub に接続できませんでした。Wi-Fi 接続を確認して再試行してください。" ;;
+
+    en:upd_err_root) echo "Administrator (sudo) privileges are required to update scripts." ;;
+    es:upd_err_root) echo "Se requieren permisos de administrador (sudo) para actualizar los scripts." ;;
+    fr:upd_err_root) echo "Les droits administrateur (sudo) sont requis pour la mise à jour." ;;
+    zh:upd_err_root) echo "更新脚本需要管理员 (sudo) 权限。" ;;
+    ja:upd_err_root) echo "スクリプトの更新には管理者 (sudo) 権限が必要です。" ;;
 
     *)
       if [ "$lang" != "en" ]; then
