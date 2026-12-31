@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Edison Power, Low-Battery Warning & Volume OSD + Clean Taskbar Indicators (GTK3 + Cairo)
-- Text-only Battery percentage ("XX%") matching IceWM clock font size (12pt bold)
-- Custom White 4-Arc Triangular Wi-Fi signal icon (dimmed on disconnect / no signal / no ping)
-- Generous horizontal tray icon padding so bottom-right taskbar icons breathe cleanly
+Edison Power, Low-Battery Warning, Volume & Rotation-Lock OSD + Clean Taskbar Indicators (GTK3 + Cairo)
+- Text-only Battery percentage ("XX%") on 1:1 square canvas matching IceWM clock font size
+- White 4-Arc Triangular Wi-Fi icon (dimmed on disconnect / no signal / no ping)
+- White Bluetooth icon (tap launches Touch Bluetooth Manager edison-bluetooth-ui.py)
+- White Gyroscope Rotation Lock toggle icon (1-tap lock/unlock with animated OSD pill)
 - Multi-language (default: en; supports en, es, fr, zh, ja via edison_i18n)
 """
 import os
@@ -28,6 +29,7 @@ import cairo
 
 FG_DIR = "/sys/class/power_supply/axp288_fuel_gauge"
 CH_DIR = "/sys/class/power_supply/axp288_charger"
+ROT_LOCK_FILE = os.path.expanduser("~/.config/edison-touch/rot_lock")
 
 EV_KEY = 0x01
 KEY_VOLUMEDOWN = 114
@@ -57,6 +59,19 @@ def read_str(path, default=""):
         return default
 
 
+def is_rot_locked():
+    return read_str(ROT_LOCK_FILE, "0") == "1"
+
+
+def set_rot_locked(locked):
+    try:
+        os.makedirs(os.path.dirname(ROT_LOCK_FILE), exist_ok=True)
+        with open(ROT_LOCK_FILE, "w") as f:
+            f.write("1\n" if locked else "0\n")
+    except OSError:
+        pass
+
+
 def get_power_state():
     online = read_int(f"{CH_DIR}/online", 0) == 1
     cap = max(0, min(100, read_int(f"{FG_DIR}/capacity", 0)))
@@ -66,10 +81,47 @@ def get_power_state():
     return online, cap, status, uv / 1e6, ua / 1e3
 
 
+def get_bt_state():
+    """Return (has_adapter, powered, connected_count, connected_name)."""
+    if not shutil.which("bluetoothctl"):
+        return False, False, 0, ""
+    try:
+        out = subprocess.check_output(
+            ["bluetoothctl", "show"], text=True, stderr=subprocess.DEVNULL, timeout=2.5
+        )
+        has_ctrl = "Controller " in out
+        powered = "Powered: yes" in out
+        if not has_ctrl or not powered:
+            return has_ctrl, False, 0, ""
+        # Check connected devices
+        c_out = subprocess.check_output(
+            ["bluetoothctl", "devices", "Connected"], text=True, stderr=subprocess.DEVNULL, timeout=2.5
+        )
+        names = []
+        for line in c_out.splitlines():
+            line = line.strip()
+            if line.startswith("Device "):
+                parts = line.split(None, 2)
+                names.append(parts[2] if len(parts) >= 3 else parts[1])
+        return True, True, len(names), ", ".join(names[:2])
+    except Exception:
+        return False, False, 0, ""
+
+
+def open_bluetooth_ui():
+    if os.path.exists("/usr/local/bin/edison-bluetooth-ui.py"):
+        subprocess.Popen(["/usr/local/bin/edison-bluetooth-ui.py"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    for cmd in (["blueman-manager"], ["desktop-defaults-run", "-t", "bluetoothctl"]):
+        if shutil.which(cmd[0]):
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+
+
 def get_wifi_state():
     """Return (connected, quality_pct, ssid, ip_addr, gw_ip)."""
     iface = "wlan0"
-    # Detect active wireless interface if not wlan0
     try:
         with open("/proc/net/wireless") as f:
             lines = f.readlines()[2:]
@@ -88,7 +140,6 @@ def get_wifi_state():
                     parts = line.split()
                     if len(parts) >= 3:
                         raw_q = float(parts[2].rstrip("."))
-                        # Some drivers report /70, r8723bs reports /100
                         qual = int(round(raw_q))
                         if qual > 100:
                             qual = 100
@@ -158,7 +209,6 @@ def get_wifi_state():
 
 
 def check_ping_ok(gw_ip):
-    """Quick non-blocking check whether network has real ping reachability."""
     targets = ["1.1.1.1"]
     if gw_ip:
         targets.append(gw_ip)
@@ -271,6 +321,7 @@ class UnifiedOSD(Gtk.Window):
         self.anim_dur = 2.6
         self.is_plug = True
         self.is_crit = False
+        self.rot_locked = False
         self.cap = 50
         self.volts = 3.9
         self.vol_pct = 50
@@ -305,6 +356,11 @@ class UnifiedOSD(Gtk.Window):
         self.vol_muted = muted
         self._present(2.0, 380, 96)
 
+    def show_rot_lock(self, locked):
+        self.mode = "rotlock"
+        self.rot_locked = locked
+        self._present(2.1, 390, 88)
+
     def show_low_battery(self, cap, volts, critical=False):
         self.mode = "lowbat"
         self.cap = cap
@@ -338,9 +394,54 @@ class UnifiedOSD(Gtk.Window):
             self._draw_volume(cr, elapsed, alpha)
         elif self.mode == "lowbat":
             self._draw_lowbat(cr, elapsed, alpha)
+        elif self.mode == "rotlock":
+            self._draw_rotlock(cr, elapsed, alpha)
         else:
             self._draw_power(cr, elapsed, alpha)
         return False
+
+    def _draw_rotlock(self, cr, elapsed, alpha):
+        ar, ag, ab = (0.98, 0.75, 0.14) if self.rot_locked else (0.22, 0.74, 0.97)
+        draw_rounded_rect(cr, 4, 4, self.W - 8, self.H - 8, 20)
+        cr.set_source_rgba(0.055, 0.09, 0.165, 0.93 * alpha)
+        cr.fill_preserve()
+        cr.set_line_width(2.0)
+        cr.set_source_rgba(ar, ag, ab, 0.85 * alpha)
+        cr.stroke()
+
+        cx, cy = 48.0, self.H / 2.0
+        cr.set_line_width(2.8)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_source_rgba(ar, ag, ab, 0.95 * alpha)
+        cr.arc(cx, cy, 17, 0.35, 2 * math.pi - 0.55)
+        cr.stroke()
+        if self.rot_locked:
+            # Padlock body
+            draw_rounded_rect(cr, cx - 7, cy - 2, 14, 11, 2.5)
+            cr.set_source_rgba(1.0, 0.96, 0.88, alpha)
+            cr.fill()
+            cr.arc(cx, cy - 3, 4.5, math.pi, 2 * math.pi)
+            cr.set_line_width(2.2)
+            cr.stroke()
+        else:
+            # Arrowhead on rotation ring
+            ang = 2 * math.pi - 0.55
+            ex, ey = cx + 17 * math.cos(ang), cy + 17 * math.sin(ang)
+            cr.move_to(ex - 7, ey - 2); cr.line_to(ex, ey); cr.line_to(ex - 1, ey - 8)
+            cr.stroke()
+
+        tx = 86
+        cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(15.5)
+        cr.set_source_rgba(0.96, 0.98, 1.0, alpha)
+        cr.move_to(tx, 39)
+        cr.show_text(tr("rot_locked_title" if self.rot_locked else "rot_unlocked_title"))
+
+        cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(12.5)
+        cr.set_source_rgba(ar, ag, ab, 0.95 * alpha)
+        cr.move_to(tx, 62)
+        cr.show_text(tr("rot_locked_sub" if self.rot_locked else "rot_unlocked_sub"))
 
     def _draw_lowbat(self, cr, elapsed, alpha):
         ar, ag, ab = (0.94, 0.27, 0.27) if self.is_crit else (0.96, 0.62, 0.04)
@@ -502,11 +603,7 @@ class UnifiedOSD(Gtk.Window):
 
 
 def make_battery_text_pixbuf(online, cap):
-    """
-    Plain text-only battery percentage ("XX%"), no battery icon.
-    Uses a 1:1 square canvas so IceWM's XEMBED tray never squishes text horizontally,
-    matching IceWM ClockFontNameXft="Noto Sans:size=12:bold" visually pixel-for-pixel.
-    """
+    """Plain text-only battery percentage ("XX%") on 1:1 square canvas matching IceWM clock."""
     size = 40
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     cr = cairo.Context(surf)
@@ -533,11 +630,7 @@ def make_battery_text_pixbuf(online, cap):
 
 
 def make_wifi_arc_pixbuf(connected, qual, ping_ok):
-    """
-    White triangular fan of 4 signal segments (base dot + 3 curved arcs) on a 1:1
-    square canvas so arcs remain perfectly circular and well-spaced in IceWM's tray.
-    Attenuated / dimmed whenever disconnected, zero signal, or no ping.
-    """
+    """White triangular fan of 4 signal segments on a 1:1 square canvas."""
     size = 40
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     cr = cairo.Context(surf)
@@ -559,7 +652,6 @@ def make_wifi_arc_pixbuf(connected, qual, ping_ok):
         bright_alpha = 0.98 if ping_ok else 0.34
 
     dim_alpha = 0.22
-
     cx = size / 2.0
     cy = size - 10.5
     half_angle = math.radians(40)
@@ -577,6 +669,85 @@ def make_wifi_arc_pixbuf(connected, qual, ping_ok):
         cr.set_source_rgba(1.0, 1.0, 1.0, alpha)
         cr.arc(cx, cy, radius, a_start, a_end)
         cr.stroke()
+
+    return Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
+
+
+def make_bt_pixbuf(powered, connected_count):
+    """Crisp white Bluetooth rune on a 1:1 square canvas (dimmed when off, cyan dots when connected)."""
+    size = 40
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    cr = cairo.Context(surf)
+    cr.set_source_rgba(0, 0, 0, 0)
+    cr.paint()
+
+    cx, cy = size / 2.0, size / 2.0
+    alpha = 0.98 if connected_count > 0 else (0.86 if powered else 0.26)
+
+    cr.set_line_width(2.3)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    cr.set_source_rgba(1.0, 1.0, 1.0, alpha)
+
+    # Classic Bluetooth rune geometry
+    cr.move_to(cx - 5.5, cy - 5.0)
+    cr.line_to(cx + 5.5, cy + 5.0)
+    cr.line_to(cx, cy + 10.5)
+    cr.line_to(cx, cy - 10.5)
+    cr.line_to(cx + 5.5, cy - 5.0)
+    cr.line_to(cx - 5.5, cy + 5.0)
+    cr.stroke()
+
+    if connected_count > 0:
+        cr.set_source_rgba(0.22, 0.74, 0.97, 0.98)
+        cr.arc(cx - 10.0, cy, 2.0, 0, 2 * math.pi)
+        cr.fill()
+        cr.arc(cx + 10.0, cy, 2.0, 0, 2 * math.pi)
+        cr.fill()
+
+    return Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
+
+
+def make_rot_lock_pixbuf(locked):
+    """Crisp white auto-rotation arrow (unlocked) or padlock-in-ring (locked) on 1:1 square canvas."""
+    size = 40
+    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    cr = cairo.Context(surf)
+    cr.set_source_rgba(0, 0, 0, 0)
+    cr.paint()
+
+    cx, cy = size / 2.0, size / 2.0
+    r = 10.5
+    cr.set_line_width(2.2)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+
+    if locked:
+        # Subtle amber ring + crisp white padlock
+        cr.set_source_rgba(0.98, 0.75, 0.14, 0.95)
+        cr.arc(cx, cy, r, 0.35, 2 * math.pi - 0.55)
+        cr.stroke()
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.98)
+        draw_rounded_rect(cr, cx - 4.5, cy - 0.5, 9.0, 7.0, 1.6)
+        cr.fill()
+        cr.set_line_width(1.9)
+        cr.arc(cx, cy - 1.2, 2.8, math.pi, 2 * math.pi)
+        cr.stroke()
+    else:
+        # Crisp white dual-arc auto-rotate icon
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.88)
+        for base in (0.0, math.pi):
+            a0, a1 = base + 0.35, base + math.pi - 0.55
+            cr.arc(cx, cy, r, a0, a1)
+            cr.stroke()
+            ex = cx + r * math.cos(a1)
+            ey = cy + r * math.sin(a1)
+            tx, ty = -math.sin(a1), math.cos(a1)
+            nx, ny = math.cos(a1), math.sin(a1)
+            cr.move_to(ex, ey)
+            cr.line_to(ex - tx * 4.2 + nx * 2.8, ey - ty * 4.2 + ny * 2.8)
+            cr.move_to(ex, ey)
+            cr.line_to(ex - tx * 4.2 - nx * 2.8, ey - ty * 4.2 - ny * 2.8)
+            cr.stroke()
 
     return Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
 
@@ -613,6 +784,7 @@ def main():
     online, cap, status, volts, ma = get_power_state()
     init_vol, init_muted = get_volume()
     w_conn, w_qual, w_ssid, w_ip, w_gw = get_wifi_state()
+    init_rot_lock = is_rot_locked()
 
     state = {
         "online": online,
@@ -630,20 +802,49 @@ def main():
         "wifi_gw": w_gw,
         "wifi_ping": w_conn,
         "wifi_key": None,
+        "bt_has": False,
+        "bt_pow": False,
+        "bt_cnt": 0,
+        "bt_names": "",
+        "bt_key": None,
+        "rot_locked": init_rot_lock,
     }
 
-    # Tray Icon 1: Text-only Battery % (matches IceWM clock font size)
+    # Tray Icon 1: Text-only Battery %
     bat_tray = Gtk.StatusIcon()
     bat_tray.set_from_pixbuf(make_battery_text_pixbuf(online, cap))
     bat_tray.set_tooltip_text(tr("battery_tooltip", cap=cap, status=status, v=volts))
     bat_tray.set_visible(True)
     bat_tray.connect("activate", lambda _i: osd.show_power(*get_power_state()[:2], get_power_state()[3]))
 
-    # Tray Icon 2: Custom White 4-Arc Segmented Wi-Fi indicator
+    # Tray Icon 2: White 4-Arc Wi-Fi indicator
     wifi_tray = Gtk.StatusIcon()
     wifi_tray.set_from_pixbuf(make_wifi_arc_pixbuf(w_conn, w_qual, state["wifi_ping"]))
     wifi_tray.set_visible(True)
     wifi_tray.connect("activate", lambda _i: open_wifi_settings())
+
+    # Tray Icon 3: White Bluetooth indicator (tap opens Touch Bluetooth Manager)
+    bt_tray = Gtk.StatusIcon()
+    bt_tray.set_from_pixbuf(make_bt_pixbuf(False, 0))
+    bt_tray.set_tooltip_text(tr("bt_tray_off"))
+    bt_tray.set_visible(True)
+    bt_tray.connect("activate", lambda _i: open_bluetooth_ui())
+
+    # Tray Icon 4: White Auto-Rotation Lock toggle (1-tap lock/unlock + OSD pill)
+    rot_tray = Gtk.StatusIcon()
+    rot_tray.set_from_pixbuf(make_rot_lock_pixbuf(init_rot_lock))
+    rot_tray.set_tooltip_text(tr("rot_tray_locked" if init_rot_lock else "rot_tray_unlocked"))
+    rot_tray.set_visible(True)
+
+    def on_rot_toggle(_icon):
+        new_locked = not is_rot_locked()
+        set_rot_locked(new_locked)
+        state["rot_locked"] = new_locked
+        rot_tray.set_from_pixbuf(make_rot_lock_pixbuf(new_locked))
+        rot_tray.set_tooltip_text(tr("rot_tray_locked" if new_locked else "rot_tray_unlocked"))
+        osd.show_rot_lock(new_locked)
+
+    rot_tray.connect("activate", on_rot_toggle)
 
     def update_wifi_tray():
         conn = state["wifi_conn"]
@@ -663,9 +864,23 @@ def main():
                 tip = tr("wifi_tray_connected", ssid=ssid or "Wi-Fi", qual=qual, ip=ip_addr)
             wifi_tray.set_tooltip_text(tip)
 
+    def update_bt_tray():
+        key = (state["bt_has"], state["bt_pow"], state["bt_cnt"], state["bt_names"])
+        if key != state["bt_key"]:
+            state["bt_key"] = key
+            bt_tray.set_from_pixbuf(make_bt_pixbuf(state["bt_pow"], state["bt_cnt"]))
+            if not state["bt_has"]:
+                tip = tr("bt_tray_unavailable")
+            elif not state["bt_pow"]:
+                tip = tr("bt_tray_off")
+            elif state["bt_cnt"] > 0:
+                tip = tr("bt_tray_connected", names=state["bt_names"])
+            else:
+                tip = tr("bt_tray_on")
+            bt_tray.set_tooltip_text(tip)
+
     update_wifi_tray()
 
-    # Background non-blocking ping checker thread (every 10s when connected)
     def wifi_ping_loop():
         while True:
             if state["wifi_conn"]:
@@ -679,7 +894,18 @@ def main():
                     GLib.idle_add(lambda: (update_wifi_tray(), False)[1])
             time.sleep(10.0)
 
+    def bt_poll_loop():
+        while True:
+            has_ctrl, powered, cnt, names = get_bt_state()
+            state["bt_has"] = has_ctrl
+            state["bt_pow"] = powered
+            state["bt_cnt"] = cnt
+            state["bt_names"] = names
+            GLib.idle_add(lambda: (update_bt_tray(), False)[1])
+            time.sleep(5.0)
+
     threading.Thread(target=wifi_ping_loop, daemon=True).start()
+    threading.Thread(target=bt_poll_loop, daemon=True).start()
 
     vol_fds = find_volume_event_fds()
 
@@ -764,6 +990,14 @@ def main():
         update_wifi_tray()
         return True
 
+    def poll_rot_lock():
+        locked = is_rot_locked()
+        if locked != state["rot_locked"]:
+            state["rot_locked"] = locked
+            rot_tray.set_from_pixbuf(make_rot_lock_pixbuf(locked))
+            rot_tray.set_tooltip_text(tr("rot_tray_locked" if locked else "rot_tray_unlocked"))
+        return True
+
     def poll_volume():
         if time.monotonic() - state["last_hw_vol_ts"] < 0.45:
             return True
@@ -778,6 +1012,7 @@ def main():
 
     GLib.timeout_add(300, poll_volume)
     GLib.timeout_add(800, poll_power)
+    GLib.timeout_add(1500, poll_rot_lock)
     GLib.timeout_add(3000, poll_wifi)
     GLib.timeout_add(4000, lambda: (check_low_battery(*get_power_state()[:2], get_power_state()[3]), False)[1])
     Gtk.main()
