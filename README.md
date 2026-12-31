@@ -6,7 +6,8 @@
   <a href="README.zh.md">中文 (简体)</a>
 </p>
 
-# bq Edison 3 Mini — Linux Post-Install Suite (antiX & Debian + IceWM)
+# bq Edison 3 Mini
+## Linux Post-Install Suite (antiX & Debian + IceWM)
 
 [![Hardware](https://img.shields.io/badge/Hardware-bq%20Edison%203%20Mini%20(Bay%20Trail)-0284c7?style=flat-square)](#verified-hardware-compatibility-matrix)
 [![Distro](https://img.shields.io/badge/Distro-antiX%20%7C%20Debian%20%2B%20IceWM-22c55e?style=flat-square)](#quick-installation)
