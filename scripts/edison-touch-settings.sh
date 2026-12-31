@@ -5,7 +5,20 @@ export DISPLAY="${DISPLAY:-:0}"
 CFG_DIR="$HOME/.config/edison-touch"
 TOUCH_CFG="$CFG_DIR/touch.conf"
 LANG_CFG="$CFG_DIR/lang"
+ROT_LOCK_CFG="$CFG_DIR/rot_lock"
 mkdir -p "$CFG_DIR"
+
+is_rot_locked() {
+  [ -f "$ROT_LOCK_CFG" ] && [ "$(tr -d ' \r\n' < "$ROT_LOCK_CFG" 2>/dev/null)" = "1" ]
+}
+
+toggle_rot_lock() {
+  if is_rot_locked; then
+    echo "0" > "$ROT_LOCK_CFG"
+  else
+    echo "1" > "$ROT_LOCK_CFG"
+  fi
+}
 
 get_scroll_mode() {
   local m
@@ -21,9 +34,11 @@ set_scroll_mode() {
 set_ui_lang() {
   local lang="$1"
   echo "$lang" > "$LANG_CFG"
+  # Reload Conky immediately so localized labels refresh
   if pgrep -x conky >/dev/null 2>&1; then
     pkill -x conky 2>/dev/null; sleep 0.2; setsid conky </dev/null >/dev/null 2>&1 &
   fi
+  # Reload OSD daemon so pills/tooltips pick up new language
   ps -eo pid,args | awk "/python3 \/usr\/local\/bin\/edison-power-osd\.py/ && !/awk/ {print \$1}" | xargs -r kill 2>/dev/null || true
   sleep 0.2
   setsid env DISPLAY="$DISPLAY" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" /usr/local/bin/edison-power-osd.py </dev/null >/dev/null 2>&1 &
@@ -54,8 +69,11 @@ case "$CUR_LANG" in
 esac
 
 read -r SW SH < <(xdotool getdisplaygeometry 2>/dev/null || echo "1280 800")
-YAD_W=460; YAD_H=380
+YAD_W=460; YAD_H=420
 YAD_X=$(( (SW - YAD_W) / 2 )); YAD_Y=20
+
+ROT_LOCK_LBL=$(edison_tr tcfg_rot_unlocked)
+is_rot_locked && ROT_LOCK_LBL=$(edison_tr tcfg_rot_locked)
 
 CHOICE=$(yad --list --title="$(edison_tr tcfg_title)" \
   --geometry="${YAD_W}x${YAD_H}+${YAD_X}+${YAD_Y}" \
@@ -63,7 +81,9 @@ CHOICE=$(yad --list --title="$(edison_tr tcfg_title)" \
   --column="id" --column="$(edison_tr kbd_action)" \
   "scroll-natural" "$(edison_tr tcfg_scroll_nat)$NAT_TAG" \
   "scroll-normal"  "$(edison_tr tcfg_scroll_nor)$NOR_TAG" \
+  "rot-lock"       "$ROT_LOCK_LBL" \
   "rotate"         "$(edison_tr tcfg_rotate)" \
+  "bluetooth"      "$(edison_tr tcfg_bluetooth)" \
   "update-suite"   "$(edison_tr tcfg_update_suite)" \
   "lang-en"        "EN  English (Default)$L_EN" \
   "lang-es"        "ES  Español$L_ES" \
@@ -75,7 +95,9 @@ CHOICE=$(yad --list --title="$(edison_tr tcfg_title)" \
 case "$CHOICE" in
   scroll-natural) set_scroll_mode natural ;;
   scroll-normal)  set_scroll_mode normal ;;
+  rot-lock)       toggle_rot_lock ;;
   rotate)         /usr/local/bin/tablet-rotate-next.sh ;;
+  bluetooth)      setsid /usr/local/bin/edison-bluetooth-ui.py </dev/null >/dev/null 2>&1 & ;;
   update-suite)   setsid /usr/local/bin/edison-update-suite.sh --gui </dev/null >/dev/null 2>&1 & ;;
   lang-en)        set_ui_lang en ;;
   lang-es)        set_ui_lang es ;;
