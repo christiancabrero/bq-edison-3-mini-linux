@@ -38,10 +38,15 @@ VIDIOC_QBUF      = 0xC058560F
 VIDIOC_DQBUF     = 0xC0585611
 VIDIOC_STREAMON  = 0x40045612
 VIDIOC_STREAMOFF = 0x40045613
+VIDIOC_S_INPUT   = 0xC0045627
 
 fd = os.open(dev, os.O_RDWR)
 bufs = []
 try:
+    try:
+        fcntl.ioctl(fd, VIDIOC_S_INPUT, bytearray(struct.pack("<I", 0)))
+    except OSError:
+        pass
     # x86_64 v4l2_format: 208 bytes, fmt.pix starts at byte offset 8
     fmt = bytearray(208)
     struct.pack_into("<I", fmt, 0, 1)  # V4L2_BUF_TYPE_VIDEO_CAPTURE
@@ -98,15 +103,11 @@ if not raw:
 
 if pf == b"YU12":
     try:
-        import numpy as np
         from PIL import Image
-        Y = np.frombuffer(raw[: w * h], dtype=np.uint8).reshape((h, w)).astype(np.float32)
-        U = np.frombuffer(raw[w * h : w * h + w * h // 4], dtype=np.uint8).reshape((h // 2, w // 2)).repeat(2, 0).repeat(2, 1).astype(np.float32) - 128.0
-        V = np.frombuffer(raw[w * h + w * h // 4 : w * h * 3 // 2], dtype=np.uint8).reshape((h // 2, w // 2)).repeat(2, 0).repeat(2, 1).astype(np.float32) - 128.0
-        R = np.clip(Y + 1.402 * V, 0, 255).astype(np.uint8)
-        G = np.clip(Y - 0.344136 * U - 0.714136 * V, 0, 255).astype(np.uint8)
-        B = np.clip(Y + 1.772 * U, 0, 255).astype(np.uint8)
-        Image.fromarray(np.stack([R, G, B], axis=-1)).save(out_path, quality=92)
+        y_img = Image.frombytes("L", (w, h), raw[: w * h])
+        u_img = Image.frombytes("L", (w // 2, h // 2), raw[w * h : w * h + w * h // 4]).resize((w, h), Image.NEAREST)
+        v_img = Image.frombytes("L", (w // 2, h // 2), raw[w * h + w * h // 4 : w * h * 3 // 2]).resize((w, h), Image.NEAREST)
+        Image.merge("YCbCr", (y_img, u_img, v_img)).convert("RGB").save(out_path, quality=92)
     except Exception:
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p",

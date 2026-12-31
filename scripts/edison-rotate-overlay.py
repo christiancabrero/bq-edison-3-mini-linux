@@ -88,6 +88,7 @@ class RotateOverlay(Gtk.Window):
         if self.fade_start is not None:
             alpha = max(0.0, 1.0 - (now - self.fade_start) / self.fade_dur)
 
+        # Solid dark-slate backdrop (#0f172a) completely masks redraws
         cr.set_operator(cairo.OPERATOR_SOURCE)
         cr.set_source_rgba(0.059, 0.090, 0.165, alpha)
         cr.paint()
@@ -95,6 +96,7 @@ class RotateOverlay(Gtk.Window):
 
         cx, cy = w / 2.0, h / 2.0 - 16.0
 
+        # Subtle glowing halo behind rotation badge
         rad_glow = cairo.RadialGradient(cx, cy, 12, cx, cy, 110)
         rad_glow.add_color_stop_rgba(0.0, 0.220, 0.741, 0.973, 0.22 * alpha)
         rad_glow.add_color_stop_rgba(1.0, 0.059, 0.090, 0.165, 0.0)
@@ -102,6 +104,7 @@ class RotateOverlay(Gtk.Window):
         cr.arc(cx, cy, 110, 0, 2 * math.pi)
         cr.fill()
 
+        # Frosted circular badge
         cr.arc(cx, cy, 58, 0, 2 * math.pi)
         cr.set_source_rgba(0.10, 0.15, 0.25, 0.92 * alpha)
         cr.fill_preserve()
@@ -109,6 +112,7 @@ class RotateOverlay(Gtk.Window):
         cr.set_source_rgba(0.220, 0.741, 0.973, 0.45 * alpha)
         cr.stroke()
 
+        # Smoothly spinning dual rotation arrows
         angle = elapsed * 3.4
         cr.save()
         cr.translate(cx, cy)
@@ -122,6 +126,7 @@ class RotateOverlay(Gtk.Window):
             cr.set_source_rgba(0.220, 0.741, 0.973, 0.96 * alpha)
             cr.arc(0, 0, r, a0, a1)
             cr.stroke()
+            # Arrowhead at end of arc
             ex = r * math.cos(a1)
             ey = r * math.sin(a1)
             tx = -math.sin(a1)
@@ -135,6 +140,7 @@ class RotateOverlay(Gtk.Window):
             cr.stroke()
         cr.restore()
 
+        # Inner stylized tablet icon tilting gently
         tilt = 0.22 * math.sin(elapsed * 4.2)
         cr.save()
         cr.translate(cx, cy)
@@ -146,11 +152,13 @@ class RotateOverlay(Gtk.Window):
         cr.set_line_width(2.4)
         cr.set_source_rgba(0.92, 0.96, 1.0, 0.95 * alpha)
         cr.stroke()
+        # Home dot
         cr.arc(0, th / 2 - 4.5, 1.7, 0, 2 * math.pi)
         cr.set_source_rgba(0.220, 0.741, 0.973, 0.95 * alpha)
         cr.fill()
         cr.restore()
 
+        # Localized caption below icon
         cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(16.0)
         ext = cr.text_extents(self.caption)

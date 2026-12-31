@@ -144,15 +144,17 @@ if [ "${AUTO_YES}" -eq 0 ] && [ "${INSTALL_EXTRAS}" -eq 0 ]; then
   esac
 fi
 
+# --- 1. Packages ---
 msg step_pkgs
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y --no-install-recommends \
   acpica-tools cpio i2c-tools iio-sensor-proxy curl \
-  python3 python3-gi gir1.2-gtk-3.0 python3-cairo \
+  python3 python3-gi gir1.2-gtk-3.0 python3-cairo python3-pil \
   onboard yad xdotool xcompmgr feh x11-xserver-utils xinput \
-  conky-std libglib2.0-bin fonts-noto-core ffmpeg
+  conky-std libglib2.0-bin fonts-noto-core ffmpeg rfkill bluez blueman
 
+# --- 2. Compile ACPI SSDT overrides (/boot/acpi_goodix.cpio) ---
 msg step_acpi
 TMP_ACPI="$(mktemp -d)"
 trap 'rm -rf "$TMP_ACPI"' EXIT
@@ -164,6 +166,7 @@ fi
 (cd "${TMP_ACPI}" && find kernel | cpio -H newc -o --quiet > /boot/acpi_goodix.cpio)
 chmod 644 /boot/acpi_goodix.cpio
 
+# --- 3. GRUB integration ---
 msg step_grub
 if [ -f /etc/default/grub ]; then
   cp -n /etc/default/grub /etc/default/grub.edison.bak || true
@@ -180,12 +183,19 @@ if [ -f /etc/default/grub ]; then
   update-grub || true
 fi
 
+# --- 4. Xorg, WirePlumber anti-pop, udev, modprobe, modules ---
 msg step_sys
 mkdir -p /etc/X11/xorg.conf.d /etc/udev/rules.d /etc/modprobe.d /etc/modules-load.d \
          /etc/wireplumber/wireplumber.conf.d
 install -m 644 "${REPO_DIR}/config/xorg/10-edison-display.conf" /etc/X11/xorg.conf.d/
 install -m 644 "${REPO_DIR}/config/udev/99-baytrail-i2c-nopm.rules" /etc/udev/rules.d/
 install -m 644 "${REPO_DIR}/config/modprobe/blacklist-ftsc-i2c-hid.conf" /etc/modprobe.d/
+if [ -f "${REPO_DIR}/config/modprobe/blacklist-atomisp-pm.conf" ]; then
+  install -m 644 "${REPO_DIR}/config/modprobe/blacklist-atomisp-pm.conf" /etc/modprobe.d/
+fi
+if [ -f "${REPO_DIR}/config/modprobe/blacklist-ov5693.conf" ]; then
+  install -m 644 "${REPO_DIR}/config/modprobe/blacklist-ov5693.conf" /etc/modprobe.d/
+fi
 if [ -f "${REPO_DIR}/config/wireplumber/51-edison-no-suspend.conf" ]; then
   install -m 644 "${REPO_DIR}/config/wireplumber/51-edison-no-suspend.conf" /etc/wireplumber/wireplumber.conf.d/
 fi
@@ -203,6 +213,7 @@ for mod in i2c-gpio goodix_ts uinput; do
   fi
 done
 
+# --- 5. Scripts, i18n, soft low-freq WAV, licenses ---
 msg step_bin
 mkdir -p /usr/local/lib/edison-i18n /etc/edison-touch /usr/local/share/sounds \
          /usr/local/share/wallpapers/antix-touch /usr/local/share/doc/antix-touch/LICENSES
@@ -217,6 +228,7 @@ if [ -d "${REPO_DIR}/LICENSES" ]; then
   cp -a "${REPO_DIR}/LICENSES/"* /usr/local/share/doc/antix-touch/LICENSES/ 2>/dev/null || true
 fi
 
+# Generate soft, warm low-frequency WAV with 30ms silent preamble (zero DAC wake pop)
 python3 /usr/local/bin/edison-gen-vol-sound.py /usr/local/share/sounds/edison-vol-pop.wav
 chmod 644 /usr/local/share/sounds/edison-vol-pop.wav
 
@@ -224,17 +236,20 @@ echo "${UI_LANG}" > /etc/edison-touch/lang
 echo "scroll_mode=${SCROLL_MODE}" > /etc/edison-touch/touch.conf
 
 cat << SUDOEOF > /etc/sudoers.d/90-edison-touch
-${TARGET_USER} ALL=(root) NOPASSWD: /usr/local/bin/touch-gestures.py, /usr/bin/monitor-sensor, /usr/bin/stdbuf, /usr/bin/nice, /usr/local/bin/edison-update-suite.sh
+${TARGET_USER} ALL=(root) NOPASSWD: /usr/local/bin/touch-gestures.py, /usr/bin/monitor-sensor, /usr/bin/stdbuf, /usr/bin/nice, /usr/local/bin/edison-update-suite.sh, /usr/sbin/rfkill, /usr/bin/hciconfig
 SUDOEOF
 chmod 440 /etc/sudoers.d/90-edison-touch
 
+# --- 6. EdisonTouch IceWM theme, orientation wallpapers, Onboard, Conky, Desktop shortcuts ---
 msg step_ui
-usermod -aG input,video,audio "${TARGET_USER}" 2>/dev/null || usermod -aG input "${TARGET_USER}" || true
+usermod -aG input,video,audio,bluetooth "${TARGET_USER}" 2>/dev/null || usermod -aG input "${TARGET_USER}" || true
 
+# Build EdisonTouch IceWM theme system-wide
 if [ -f "${REPO_DIR}/config/icewm/build-edison-touch-theme.py" ]; then
   python3 "${REPO_DIR}/config/icewm/build-edison-touch-theme.py" /usr/share/icewm/themes/EdisonTouch
 fi
 
+# Install orientation-aware antiX Touch wallpapers
 if [ -d "${REPO_DIR}/config/wallpapers" ]; then
   for wp in "${REPO_DIR}/config/wallpapers/"*.jpg; do
     [ -f "$wp" ] && install -m 644 "$wp" /usr/local/share/wallpapers/antix-touch/
@@ -258,6 +273,7 @@ install -m 644 "${REPO_DIR}/config/conky/conkyrc" "${TARGET_HOME}/.conkyrc"
 install -m 644 "${REPO_DIR}/config/onboard/EdisonTouch.theme" "${TARGET_HOME}/.local/share/onboard/themes/"
 install -m 644 "${REPO_DIR}/config/onboard/EdisonTouch.colors" "${TARGET_HOME}/.local/share/onboard/themes/"
 
+# Merge touch-friendly IceWM prefoverride settings cleanly
 touch "${TARGET_HOME}/.icewm/prefoverride"
 while IFS= read -r line; do
   [ -z "$line" ] && continue
@@ -270,13 +286,49 @@ while IFS= read -r line; do
   fi
 done < "${REPO_DIR}/config/icewm/prefoverride"
 
+# Set default orientation-aware antiX Touch wallpaper (override wallpaper-list.conf, GRUB, and Slimski so grey antiX default never flashes)
 WP_DEFAULT="/usr/local/share/wallpapers/antix-touch/antix-touch-landscape.jpg"
 if [ -f "$WP_DEFAULT" ]; then
   cat << WPEOF > "${TARGET_HOME}/.desktop-session/wallpaper.conf"
+TYPE=image
 STYLE=fill
 COLOR=#0f172a
 IMAGE=${WP_DEFAULT}
 WPEOF
+  cat << WLEOF > "${TARGET_HOME}/.desktop-session/wallpaper-list.conf"
+zzz-fluxbox=${WP_DEFAULT}
+rox-fluxbox=${WP_DEFAULT}
+fluxbox=${WP_DEFAULT}
+space-fluxbox=${WP_DEFAULT}
+zzz-icewm=${WP_DEFAULT}
+rox-icewm=${WP_DEFAULT}
+icewm=${WP_DEFAULT}
+space-icewm=${WP_DEFAULT}
+zzz-jwm=${WP_DEFAULT}
+rox-jwm=${WP_DEFAULT}
+jwm=${WP_DEFAULT}
+space-jwm=${WP_DEFAULT}
+WLEOF
+  if [ -f /usr/share/desktop-session/desktop-session-wallpaper/wallpaper-list.conf ]; then
+    sed -i "s|=.*|=${WP_DEFAULT}|" /usr/share/desktop-session/desktop-session-wallpaper/wallpaper-list.conf 2>/dev/null || true
+  fi
+  python3 - "$WP_DEFAULT" << 'PYWP' 2>/dev/null || true
+import os, sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+def save_cf(tw, th, dst, fmt, **kw):
+    scale = max(tw / im.width, th / im.height)
+    nw, nh = int(round(im.width * scale)), int(round(im.height * scale))
+    r = im.resize((nw, nh), Image.LANCZOS)
+    l, t = (nw - tw) // 2, (nh - th) // 2
+    r.crop((l, t, l + tw, t + th)).save(dst, fmt, **kw)
+if os.path.isdir("/usr/share/wallpaper/grub"):
+    save_cf(1024, 768, "/usr/share/wallpaper/grub/back.png", "PNG", optimize=True)
+for st in ("default", "antiX"):
+    p = f"/usr/share/slimski/themes/{st}"
+    if os.path.isdir(p):
+        save_cf(1280, 800, f"{p}/background.jpg", "JPEG", quality=92)
+PYWP
   touch "${TARGET_HOME}/.config/zzzfm/session"
   for kv in "show_wallpaper=1" "wallpaper_mode=4" "wallpaper=${WP_DEFAULT}"; do
     k="${kv%%=*}"
@@ -288,6 +340,7 @@ WPEOF
   done
 fi
 
+# Desktop shortcut for antiX Touch Camera App & Script Updater
 cat << 'CAMEOF' > "${TARGET_HOME}/Desktop/antix-touch-camera.desktop"
 [Desktop Entry]
 Type=Application
@@ -346,6 +399,7 @@ chown -R "${TARGET_USER}:${TARGET_USER}" \
   "${TARGET_HOME}/Pictures" \
   "${STARTUP_FILE}"
 
+# --- 7. Optional extras ---
 msg step_extra
 if [ "${INSTALL_EXTRAS}" -eq 1 ]; then
   apt-get install -y --no-install-recommends \

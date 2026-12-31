@@ -108,6 +108,32 @@ def get_bt_state():
         return False, False, 0, ""
 
 
+def set_bt_power(enable):
+    """Enable or disable Bluetooth cleanly across rfkill, ConnMan, HCI, and BlueZ."""
+    try:
+        if enable:
+            subprocess.run(["sudo", "-n", "/usr/sbin/rfkill", "unblock", "bluetooth"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.0)
+            if shutil.which("connmanctl"):
+                subprocess.run(["connmanctl", "enable", "bluetooth"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.5)
+            if shutil.which("hciconfig"):
+                subprocess.run(["sudo", "-n", "hciconfig", "hci0", "up"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.5)
+            if shutil.which("bluetoothctl"):
+                subprocess.run(["bluetoothctl", "power", "on"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3.0)
+        else:
+            if shutil.which("bluetoothctl"):
+                subprocess.run(["bluetoothctl", "power", "off"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3.0)
+            if shutil.which("connmanctl"):
+                subprocess.run(["connmanctl", "disable", "bluetooth"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2.5)
+    except Exception:
+        pass
+
+
 def open_bluetooth_ui():
     # Prefer the proven native blueman-manager UI (already included in antiX)
     for cmd in (["blueman-manager"], ["blueberry"], ["desktop-defaults-run", "-t", "bluetoothctl"]):
@@ -671,7 +697,7 @@ def make_wifi_arc_pixbuf(connected, qual, ping_ok):
 
 
 def make_bt_pixbuf(powered, connected_count):
-    """Crisp white Bluetooth rune on a 1:1 square canvas (dimmed when off, cyan dots when connected)."""
+    """Crisp white Bluetooth rune on a 1:1 square canvas (dimmed+slash when off, bright white when on, cyan dots when connected)."""
     size = 40
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
     cr = cairo.Context(surf)
@@ -679,9 +705,9 @@ def make_bt_pixbuf(powered, connected_count):
     cr.paint()
 
     cx, cy = size / 2.0, size / 2.0
-    alpha = 0.98 if connected_count > 0 else (0.86 if powered else 0.26)
+    alpha = 1.0 if connected_count > 0 else (0.94 if powered else 0.30)
 
-    cr.set_line_width(2.3)
+    cr.set_line_width(2.4)
     cr.set_line_cap(cairo.LINE_CAP_ROUND)
     cr.set_line_join(cairo.LINE_JOIN_ROUND)
     cr.set_source_rgba(1.0, 1.0, 1.0, alpha)
@@ -695,11 +721,18 @@ def make_bt_pixbuf(powered, connected_count):
     cr.line_to(cx - 5.5, cy + 5.0)
     cr.stroke()
 
-    if connected_count > 0:
-        cr.set_source_rgba(0.22, 0.74, 0.97, 0.98)
-        cr.arc(cx - 10.0, cy, 2.0, 0, 2 * math.pi)
+    if not powered:
+        # Subtle diagonal slash so OFF state is immediately unmistakable
+        cr.set_line_width(2.0)
+        cr.set_source_rgba(0.95, 0.45, 0.45, 0.78)
+        cr.move_to(cx - 9.5, cy + 9.5)
+        cr.line_to(cx + 9.5, cy - 9.5)
+        cr.stroke()
+    elif connected_count > 0:
+        cr.set_source_rgba(0.22, 0.74, 0.97, 1.0)
+        cr.arc(cx - 10.5, cy, 2.3, 0, 2 * math.pi)
         cr.fill()
-        cr.arc(cx + 10.0, cy, 2.0, 0, 2 * math.pi)
+        cr.arc(cx + 10.5, cy, 2.3, 0, 2 * math.pi)
         cr.fill()
 
     return Gdk.pixbuf_get_from_surface(surf, 0, 0, size, size)
@@ -820,12 +853,48 @@ def main():
     wifi_tray.set_visible(True)
     wifi_tray.connect("activate", lambda _i: open_wifi_settings())
 
-    # Tray Icon 3: White Bluetooth indicator (tap opens Touch Bluetooth Manager)
+    # Tray Icon 3: White Bluetooth indicator (tap auto-enables if off & opens blueman-manager; right-click toggles ON/OFF)
     bt_tray = Gtk.StatusIcon()
     bt_tray.set_from_pixbuf(make_bt_pixbuf(False, 0))
     bt_tray.set_tooltip_text(tr("bt_tray_off"))
     bt_tray.set_visible(True)
-    bt_tray.connect("activate", lambda _i: open_bluetooth_ui())
+
+    def refresh_bt_now():
+        has_ctrl, powered, cnt, names = get_bt_state()
+        state["bt_has"] = has_ctrl
+        state["bt_pow"] = powered
+        state["bt_cnt"] = cnt
+        state["bt_names"] = names
+        GLib.idle_add(lambda: (update_bt_tray(), False)[1])
+
+    def on_bt_activate(_icon):
+        def _worker():
+            if not state["bt_pow"]:
+                set_bt_power(True)
+                refresh_bt_now()
+            open_bluetooth_ui()
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def on_bt_toggle_power(_item):
+        target = not state["bt_pow"]
+        def _worker():
+            set_bt_power(target)
+            refresh_bt_now()
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def on_bt_popup(_icon, button, activate_time):
+        menu = Gtk.Menu()
+        mi_mgr = Gtk.MenuItem(label="Bluetooth Manager")
+        mi_mgr.connect("activate", lambda _w: open_bluetooth_ui())
+        menu.append(mi_mgr)
+        mi_tog = Gtk.MenuItem(label="Turn Bluetooth OFF" if state["bt_pow"] else "Turn Bluetooth ON")
+        mi_tog.connect("activate", on_bt_toggle_power)
+        menu.append(mi_tog)
+        menu.show_all()
+        menu.popup(None, None, Gtk.StatusIcon.position_menu, bt_tray, button, activate_time)
+
+    bt_tray.connect("activate", on_bt_activate)
+    bt_tray.connect("popup-menu", on_bt_popup)
 
     # Tray Icon 4: White Auto-Rotation Lock toggle (1-tap lock/unlock + OSD pill)
     rot_tray = Gtk.StatusIcon()
@@ -899,7 +968,7 @@ def main():
             state["bt_cnt"] = cnt
             state["bt_names"] = names
             GLib.idle_add(lambda: (update_bt_tray(), False)[1])
-            time.sleep(5.0)
+            time.sleep(2.0)
 
     threading.Thread(target=wifi_ping_loop, daemon=True).start()
     threading.Thread(target=bt_poll_loop, daemon=True).start()

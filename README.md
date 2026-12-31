@@ -47,14 +47,14 @@ This suite is specifically engineered and verified on a **modern Linux 6.x kerne
 | **RAM / Swap** | 1 GB DDR3L (867 MiB usable) | `zram` (`lz4`) | ✅ Verified | ~200–250 MiB idle RAM with IceWM + Conky + OSD |
 | **GPU / Display** | Intel HD Graphics Gen7 (Bay Trail) 8" IPS 800×1280 | `i915` (`DSI-1`) | ✅ Verified | Native landscape from ms 0 (`10-edison-display.conf`); Cairo renderer for GTK4/WebKitGTK |
 | **Touchscreen** | **Goodix GT9271** (`ID 9271`, fw `1040`, 10-point) | `GDIX1001` @ `0x14` via **`i2c-gpio` (`LOON0005`)** on `GPO0` pins 84/85, `GPO1:26` RST, `GPO2:3` IRQ 68 | ✅ Verified | **Rock-solid** (`500/500` stress reads, 2,600+ touch IRQs, 0 errors); bypasses faulty `80860F41:03` |
-| **Gyroscope / Accel** | InvenSense MPU6050 / `INVN6500` 6-axis IMU | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Verified | 4-way calibrated auto-rotation + animated transition overlay |
+| **Gyroscope / Accel** | InvenSense MPU6050 / `INVN6500` 6-axis IMU | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Verified | 4-way calibrated auto-rotation + 1-tap taskbar **Rotation Lock** toggle + animated transition overlay + orientation wallpapers |
 | **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Verified | Stable connection, custom white 4-arc segmented taskbar icon (dimmed on disconnect/no ping) & Conky signal widget |
-| **Bluetooth** | **Realtek RTL8723BS** (`OBDA8723` on `/dev/ttyS1`) | `rtk_hciattach` (`-O0`, 3 Mbps H5) + official `linux-firmware` (`rtl8723bs_fw.bin`) + BlueZ | ✅ Verified | Full `hci0` scanning & pairing with **0 Wi-Fi drops** (keeps `GPO1:24/25` untouched) |
-| **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire + WirePlumber anti-suspend | ✅ Verified | Auto-routes internal speakers; WirePlumber anti-suspend eliminates first-press DAC electric pop |
+| **Bluetooth & A2DP** | **Realtek RTL8723BS** (`OBDA8723` on `/dev/ttyS1`) | `rtk_hciattach` (`-O0`, H5) + `linux-firmware` + BlueZ + `blueman-manager` + WirePlumber A2DP | ✅ Verified | Full scanning/pairing, crisp white taskbar icon (`ᛒ` / `•ᛒ•`), and **automatic A2DP audio routing** to external BT speakers/headsets |
+| **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire + WirePlumber priority rules | ✅ Verified | Stable Bay Trail SOF buffering, **Bluetooth A2DP > Internal Speakers > HDMI** auto-routing, soft warm volume feedback tone on physical & virtual controls |
 | **Physical Buttons** | Volume Up (`115`), Volume Down (`114`), Power | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verified | Direct `evdev` listener in `edison-power-osd.py` with animated Volume OSD pill & soft low-frequency feedback tap |
 | **PMIC / Battery** | X-Powers **AXP288** (`INT33F4:00` @ `0x34`) | `axp288_fuel_gauge`, `axp288_charger`, `axp288_adc` | ✅ Verified | Clean text-only taskbar `%` matching clock font, `V`/`mA` telemetry, plug/unplug OSD & low-voltage alerts |
 | **Storage / OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Verified | Plug-and-play automount for FAT32, exFAT, NTFS, ext4 |
-| **Cameras** | **Front `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400** `8086:0F38`) + Rear MIPI (WIP) + USB OTG | `staging/atomisp` + `ov2680` + `acpi/ssdt_edison_cam.dsl` + `shisp_2400b0_v21.bin` / `uvcvideo` | ✅ Front & USB / ⚠️ Rear WIP | **Front OV2680 verified** (photo + MP4 video via `edison-camera-app.py`, live preview, switcher & gallery thumbnail) + **USB OTG webcams plug-and-play**; rear MIPI sensor currently non-responsive on I2C2 |
+| **Cameras (Dual MIPI)** | **Front `OV2680`** (2 MP @ `I2C2:0x36`, `CsiPort=0`, 1 lane) + **Rear `OV5648`** (5 MP @ `I2C3:0x36`, `CsiPort=1`, 2 lanes) + USB OTG | `staging/atomisp` + `ov2680` + GPL-2.0 `ov5648_edison.ko` + `acpi/ssdt_edison_cam.dsl` + `shisp_2400b0_v21.bin` | ✅ **Both Verified** | **Both Front 2 MP & Rear 5 MP MIPI cameras verified live** (photo, MP4 video, live camera switching in `edison-camera-app.py`, CLI `edison-cam-front.sh` / `edison-cam-rear.sh`) + USB OTG webcams |
 | **Phantom Touch** | Stock BIOS `FTSC1000:00` entry | Blacklisted `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralized | Prevents bus/IRQ/reset GPIO conflicts with Goodix GT9271 |
 
 ---
@@ -93,6 +93,12 @@ This suite is specifically engineered and verified on a **modern Linux 6.x kerne
 
 ![Lightweight GNOME Web browser with native AdBlock](docs/screenshots/11-web-ligero-adblock.png)
 *Figure 11 — Lightweight GNOME Web (`web-ligero`) configured with Cairo rendering for Bay Trail Gen7 GPU and built-in EasyList ad blocking.*
+
+![Native Bluetooth Manager launched from white taskbar icon](docs/screenshots/12-bluetooth-manager.png)
+*Figure 12 — Bluetooth Manager (`blueman-manager`) launched from the crisp white taskbar icon (`ᛒ` / `•ᛒ•`), with automatic A2DP audio routing to external Bluetooth speakers.*
+
+![Dual MIPI Camera App with Front OV2680 and Rear 5MP OV5648](docs/screenshots/13-camera-dual-app.png)
+*Figure 13 — `antiX Touch Camera` (`edison-camera-app.py`) live preview with 1-tap switching between Front 2 MP `OV2680` and Rear 5 MP `OV5648` MIPI cameras, JPEG photo capture, MP4 recording, and gallery thumbnail.*
 
 ---
 
@@ -208,4 +214,4 @@ Change language live via `edison-touch-settings.sh` (GUI or `edison-touch-settin
 
 ## License
 
-[MIT License](LICENSE) — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for upstream kernel & firmware attributions.
+[MIT License](LICENSE)

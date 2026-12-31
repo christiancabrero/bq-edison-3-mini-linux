@@ -57,6 +57,8 @@ VIDIOC_QBUF      = 0xC058560F
 VIDIOC_DQBUF     = 0xC0585611
 VIDIOC_STREAMON  = 0x40045612
 VIDIOC_STREAMOFF = 0x40045613
+VIDIOC_ENUMINPUT = 0xC050561A
+VIDIOC_S_INPUT   = 0xC0045627
 
 V4L2_CAP_VIDEO_CAPTURE = 0x00000001
 V4L2_CAP_STREAMING     = 0x04000000
@@ -64,7 +66,7 @@ V4L2_CAP_DEVICE_CAPS   = 0x80000000
 
 
 def discover_cameras():
-    """Return list of dicts: {path, driver, card, label} for usable capture nodes."""
+    """Return list of dicts: {path, input_idx, driver, card, label} for usable capture sensors."""
     cams = []
     seen_atomisp = False
     for path in sorted(
@@ -88,10 +90,33 @@ def discover_cameras():
                 if seen_atomisp:
                     continue
                 seen_atomisp = True
-                label = tr("cam_front_label")
+                # Enumerate all physical MIPI sensors attached to AtomISP (ignoring test pattern generator)
+                found_inputs = []
+                for idx in range(8):
+                    ibuf = bytearray(80)
+                    struct.pack_into("<I", ibuf, 0, idx)
+                    try:
+                        fcntl.ioctl(fd, VIDIOC_ENUMINPUT, ibuf)
+                    except OSError:
+                        break
+                    iname = ibuf[4:36].split(b"\x00", 1)[0].decode("utf-8", "ignore").strip()
+                    low = iname.lower()
+                    if "tpg" in low:
+                        continue
+                    if "ov5648" in low or "3-0036" in low:
+                        label = tr("cam_rear_label")
+                    elif "ov2680" in low or "2-0036" in low:
+                        label = tr("cam_front_label")
+                    else:
+                        label = iname or f"MIPI #{idx}"
+                    found_inputs.append({"path": path, "input_idx": idx, "driver": driver, "card": iname, "label": label})
+                if found_inputs:
+                    cams.extend(found_inputs)
+                else:
+                    cams.append({"path": path, "input_idx": 0, "driver": driver, "card": card, "label": tr("cam_front_label")})
             else:
                 label = card or os.path.basename(path)
-            cams.append({"path": path, "driver": driver, "card": card, "label": label})
+                cams.append({"path": path, "input_idx": None, "driver": driver, "card": card, "label": label})
         except OSError:
             pass
         finally:
@@ -153,7 +178,22 @@ def convert_frame_to_rgb_and_bgr0(raw, pf, w, h):
         bgr0[:, :, 3] = 255
         return rgb.tobytes(), bgr0.tobytes()
 
-    # Fallback via single-frame ffmpeg decode (MJPG or systems without numpy)
+    if pf == b"YU12" and Image is not None and len(raw) >= w * h * 3 // 2:
+        # Native C-speed Pillow YCbCr -> RGB -> BGRX (zero numpy or ffmpeg dependency!)
+        y_img = Image.frombytes("L", (w, h), raw[: w * h])
+        u_img = Image.frombytes("L", (w // 2, h // 2), raw[w * h : w * h + w * h // 4]).resize((w, h), Image.NEAREST)
+        v_img = Image.frombytes("L", (w // 2, h // 2), raw[w * h + w * h // 4 : w * h * 3 // 2]).resize((w, h), Image.NEAREST)
+        rgb_img = Image.merge("YCbCr", (y_img, u_img, v_img)).convert("RGB")
+        return rgb_img.tobytes(), rgb_img.tobytes("raw", "BGRX")
+
+    if pf == b"MJPG" and Image is not None:
+        import io
+        rgb_img = Image.open(io.BytesIO(raw)).convert("RGB")
+        if rgb_img.size != (w, h):
+            rgb_img = rgb_img.resize((w, h), Image.BILINEAR)
+        return rgb_img.tobytes(), rgb_img.tobytes("raw", "BGRX")
+
+    # Fallback via single-frame ffmpeg decode (YUYV without numpy, NV12, etc.)
     if pf == b"MJPG":
         cmd = ["ffmpeg", "-loglevel", "error", "-f", "mjpeg", "-i", "pipe:0",
                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "pipe:1"]
@@ -183,10 +223,11 @@ def convert_frame_to_rgb_and_bgr0(raw, pf, w, h):
 
 
 class V4L2StreamWorker:
-    """Verified x86_64 V4L2 MMAP capture + direct NumPy preview + optional MP4 recorder."""
+    """Verified x86_64 V4L2 MMAP capture + direct Pillow/NumPy preview + optional MP4 recorder."""
 
-    def __init__(self, dev_path, on_frame, on_error):
+    def __init__(self, dev_path, on_frame, on_error, input_idx=None):
         self.dev_path = dev_path
+        self.input_idx = input_idx
         self.on_frame = on_frame
         self.on_error = on_error
         self.stop_evt = threading.Event()
@@ -296,6 +337,12 @@ class V4L2StreamWorker:
         bufs = []
         try:
             fd = os.open(self.dev_path, os.O_RDWR)
+
+            if self.input_idx is not None:
+                try:
+                    fcntl.ioctl(fd, VIDIOC_S_INPUT, bytearray(struct.pack("<I", self.input_idx)))
+                except OSError:
+                    pass
 
             chosen = None
             for pf_try in (b"YU12", b"YUYV", b"MJPG"):
@@ -491,9 +538,10 @@ class CameraApp(Gtk.Window):
             cam["path"],
             on_frame=self._on_worker_frame,
             on_error=self._on_worker_error,
+            input_idx=cam.get("input_idx"),
         )
         self.worker.start()
-        self._show_toast(f"{cam['label']} ({cam['path']})", 2.2)
+        self._show_toast(f"{cam['label']}", 2.2)
 
     def _stop_camera(self):
         if self.recording:
@@ -507,13 +555,16 @@ class CameraApp(Gtk.Window):
             try:
                 buf = bytearray(bgr0_bytes)
                 surf = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_RGB24, w, h, w * 4)
-                surf._backing = buf
+                self._latest_buf = buf
                 self.latest_rgb = rgb_bytes
                 self.latest_surface = surf
                 self.latest_size = (w, h)
+                self.error_msg = ""
                 self.canvas.queue_draw()
-            except Exception:
-                pass
+            except Exception as exc:
+                self.error_msg = tr("cam_error", err=str(exc))
+                print(f"[camera-app] frame render error: {exc}", file=sys.stderr, flush=True)
+                self.canvas.queue_draw()
             return False
         GLib.idle_add(_apply)
 
@@ -533,9 +584,8 @@ class CameraApp(Gtk.Window):
         w, h = self.latest_size
         rgb = self.latest_rgb
         try:
-            if Image is not None and np is not None:
-                arr = np.frombuffer(rgb, dtype=np.uint8).reshape((h, w, 3))
-                Image.fromarray(arr).save(out_path, quality=92)
+            if Image is not None:
+                Image.frombytes("RGB", (w, h), rgb).save(out_path, quality=92)
             else:
                 res = subprocess.run(
                     [

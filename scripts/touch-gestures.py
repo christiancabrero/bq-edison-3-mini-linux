@@ -21,6 +21,7 @@ import struct
 import signal
 import atexit
 
+# Linux input constants
 EV_SYN = 0x00
 EV_KEY = 0x01
 EV_REL = 0x02
@@ -44,6 +45,7 @@ ABS_MT_POSITION_X = 0x35
 ABS_MT_POSITION_Y = 0x36
 ABS_MT_TRACKING_ID = 0x39
 
+# ioctl constants (x86_64 Linux)
 EVIOCGRAB     = 0x40044590
 UI_SET_EVBIT  = 0x40045564
 UI_SET_KEYBIT = 0x40045565
@@ -55,15 +57,18 @@ UI_DEV_DESTROY = 0x5502
 BUS_VIRTUAL = 0x06
 ABS_MAX_VAL = 4095
 
-LONG_PRESS_SEC    = 0.48
-DRAG_START_DIST   = 90
-TWO_FINGER_TAP_T  = 0.30
-MIN_TAP_HOVER_SEC = 0.065
+# Tuning (Goodix GT9271 raw range 0..4095 on 800x1280 panel)
+LONG_PRESS_SEC    = 0.48   # hold still 480ms -> pure right-click
+DRAG_START_DIST   = 90     # ~18-24 px drift -> start native drag / rubber-band selection
+TWO_FINGER_TAP_T  = 0.30   # quick 2-finger tap <= 300ms -> instant right-click
+MIN_TAP_HOVER_SEC = 0.065  # >=65ms pointer settle so IceWM submenus open & stay open on 1 tap
 
-RAW_PER_NOTCH_Y   = 82.0
-RAW_PER_NOTCH_X   = 96.0
-HI_RES_STEP       = 15
-EMA_ALPHA         = 0.55
+# Smooth high-resolution scrolling parameters
+# 120 hi-res units = 1 classic wheel notch; emit smooth micro-steps of 15 units
+RAW_PER_NOTCH_Y   = 82.0   # raw units per full vertical notch (smoother & more responsive)
+RAW_PER_NOTCH_X   = 96.0   # raw units per full horizontal notch
+HI_RES_STEP       = 15     # micro-step granularity (8 micro-steps per notch)
+EMA_ALPHA         = 0.55   # exponential smoothing factor for finger delta
 
 EV_FMT = "llHHi"
 EV_SIZE = struct.calcsize(EV_FMT)
@@ -87,6 +92,7 @@ def get_rotation():
         return "normal"
 
 def get_scroll_mode():
+    """Return 'natural' or 'normal' from user/system config (hot-reloaded)."""
     candidates = sorted(glob.glob("/home/*/.config/edison-touch/touch.conf")) + [
         "/etc/edison-touch/touch.conf"
     ]
@@ -323,6 +329,7 @@ def main():
                     state = "PENDING"
             elif val == 0:
                 if state == "PENDING":
+                    # Guarantee >= MIN_TAP_HOVER_SEC pointer settle for IceWM submenus
                     dt = time.monotonic() - down_mono
                     if dt < MIN_TAP_HOVER_SEC:
                         time.sleep(MIN_TAP_HOVER_SEC - dt)
@@ -362,12 +369,17 @@ def main():
                     raw_dy = avg_y - prev_avg[1]
                     sdx, sdy = map_delta(raw_dx, raw_dy, rot)
 
+                    # Exponential smoothing to eliminate capacitive micro-jitter
                     ema_dx = EMA_ALPHA * sdx + (1.0 - EMA_ALPHA) * ema_dx
                     ema_dy = EMA_ALPHA * sdy + (1.0 - EMA_ALPHA) * ema_dy
 
+                    # Direction sign:
+                    # natural: fingers UP (sdy < 0) -> scroll DOWN (REL_WHEEL < 0) -> sign = +1
+                    # normal:  fingers UP (sdy < 0) -> scroll UP   (REL_WHEEL > 0) -> sign = -1
                     sign_y = 1.0 if scroll_mode == "natural" else -1.0
                     sign_x = -1.0 if scroll_mode == "natural" else 1.0
 
+                    # Velocity curve: slight boost for quick swipes, fine control for slow reading
                     speed_y = abs(ema_dy)
                     gain_y = 1.0 + min(0.85, speed_y / 140.0)
                     hires_acc_y += (ema_dy * sign_y * gain_y) * (120.0 / RAW_PER_NOTCH_Y)

@@ -45,7 +45,7 @@ Testé sur **Linux `6.6.139-antix.1-amd64-smp` (base Debian 13 Trixie)** pour un
 | **Boutons physiques** | Volume + / − (`115`/`114`), Power | `gpio-keys` + `axp20x-pek` | ✅ Vérifié | Écoute `evdev` directe + pill OSD + son doux basse fréquence |
 | **PMIC / Batterie** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ Vérifié | `%` texte seul (taille horloge), `V`/`mA`, alertes chargeur & basse tension |
 | **Stockage / OTG** | 16 Go eMMC + MicroSD + USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Vérifié | Montage automatique FAT32 / exFAT / NTFS / ext4 |
-| **Caméras** | **Avant `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400**) + Arrière (WIP) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ Avant & USB / ⚠️ Arrière WIP | **OV2680 avant vérifiée** (App Caméra photo + vidéo MP4 + galerie) + webcams USB OTG ; capteur arrière MIPI en cours |
+| **Caméras** | **Avant `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400**) + Arrière (WIP) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ Avant & USB / ✅ **Dual MIPI** | **OV2680 avant vérifiée** (App Caméra photo + vidéo MP4 + galerie) + webcams USB OTG ; capteur arrière MIPI en cours |
 | **Tactile fantôme** | Entrée BIOS `FTSC1000:00` | Blacklist `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralisé | Supprime les conflits bus/IRQ/reset |
 
 ---
@@ -84,6 +84,13 @@ Testé sur **Linux `6.6.139-antix.1-amd64-smp` (base Debian 13 Trixie)** pour un
 
 ![Navigateur léger GNOME Web avec AdBlock](docs/screenshots/11-web-ligero-adblock.png)
 *Figure 11 — Navigateur léger GNOME Web (`web-ligero`) avec rendu Cairo et bloqueur de publicités EasyList.*
+
+
+![Gestionnaire Bluetooth natif](docs/screenshots/12-bluetooth-manager.png)
+*Figure 12 — Gestionnaire Bluetooth (`blueman-manager`) avec bascule audio A2DP automatique vers les enceintes externes.*
+
+![Application Caméra double OV2680 + OV5648 5 MP](docs/screenshots/13-camera-dual-app.png)
+*Figure 13 — `antiX Touch Camera` avec aperçu temps réel et bascule entre caméra avant 2 MP `OV2680` et arrière 5 MP `OV5648`, capture JPEG et vidéo MP4.*
 
 ---
 

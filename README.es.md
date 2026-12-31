@@ -54,7 +54,7 @@ Todo el conjunto está verificado sobre un **kernel Linux 6.x moderno** (`6.6.13
 | **Botones físicos** | Subir/Bajar volumen (`115`/`114`), Encendido | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verificado | Escucha `evdev` directa en `edison-power-osd.py` con pill animada y sonido suave de baja frecuencia (físico y táctil) |
 | **PMIC / Batería** | X-Powers **AXP288** (`INT33F4:00` @ `0x34`) | `axp288_fuel_gauge`, `axp288_charger`, `axp288_adc` | ✅ Verificado | Indicador `%` solo texto en barra igual al tamaño del reloj, `V`/`mA`, pills de carga y avisos por bajo voltaje |
 | **Almacenamiento / OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Verificado | Montaje automático para FAT32, exFAT, NTFS y ext4 |
-| **Cámaras** | **Frontal `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400** `8086:0F38`) + Trasera MIPI (WIP) + USB OTG | `staging/atomisp` + `ov2680` + `acpi/ssdt_edison_cam.dsl` + `shisp_2400b0_v21.bin` / `uvcvideo` | ✅ Frontal y USB / ⚠️ Trasera WIP | **Cámara frontal OV2680 verificada** (fotos y vídeo MP4 desde `edison-camera-app.py` con vista previa, botón de cambio y miniatura de galería) + **webcams USB OTG plug-and-play**; sensor trasero MIPI aún sin respuesta en I2C2 |
+| **Cámaras** | **Frontal `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400** `8086:0F38`) + Cámara trasera 5 MP **`OV5648`** (`I2C3 @ 0x36`, `CsiPort=1`, 2 carriles, driver GPL-2.0 `ov5648_edison.ko`) + frontal 2 MP **`OV2680`** (`I2C2 @ 0x36`)| `staging/atomisp` + `ov2680` + `acpi/ssdt_edison_cam.dsl` + `shisp_2400b0_v21.bin` / `uvcvideo` | ✅ Frontal y USB / ✅ **Dual MIPI** | **Cámara frontal OV2680 verificada** (fotos y vídeo MP4 desde `edison-camera-app.py` con vista previa, botón de cambio y miniatura de galería) + **webcams USB OTG plug-and-play**; sensor trasero MIPI aún sin respuesta en I2C2 |
 | **Táctil fantasma** | Entrada BIOS `FTSC1000:00` | Blacklist `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralizado | Evita colisiones de bus, IRQ y pin reset con Goodix GT9271 |
 
 ---
@@ -93,6 +93,13 @@ Todo el conjunto está verificado sobre un **kernel Linux 6.x moderno** (`6.6.13
 
 ![Navegador ligero GNOME Web con AdBlock](docs/screenshots/11-web-ligero-adblock.png)
 *Figura 11 — Navegador secundario ligero GNOME Web (`web-ligero`) con renderizado Cairo para Bay Trail y bloqueador de anuncios EasyList nativo.*
+
+
+![Gestor Bluetooth nativo desde el icono blanco de la barra](docs/screenshots/12-bluetooth-manager.png)
+*Figura 12 — Gestor Bluetooth (`blueman-manager`) desde el icono blanco de la barra (`ᛒ` / `•ᛒ•`), con enrutado automático de audio A2DP a altavoces externos.*
+
+![App de Cámara Dual con frontal OV2680 y trasera 5 MP OV5648](docs/screenshots/13-camera-dual-app.png)
+*Figura 13 — App `Cámara antiX Touch` (`edison-camera-app.py`) con previsualización en vivo y cambio instantáneo entre cámara frontal 2 MP `OV2680` y trasera 5 MP `OV5648`, foto JPEG, vídeo MP4 y miniatura de galería.*
 
 ---
 
@@ -169,4 +176,4 @@ edison-touch-settings.sh lang es   # Cambiar idioma (en / es / fr / zh / ja)
 
 ## Licencia
 
-[Licencia MIT](LICENSE) — consulta [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) para atribuciones de kernel y firmware oficial.
+[Licencia MIT](LICENSE)

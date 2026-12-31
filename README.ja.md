@@ -45,7 +45,7 @@
 | **物理ボタン** | 音量 +/− (`115`/`114`)・電源 | `gpio-keys` + `axp20x-pek` | ✅ 確認済 | `evdev` 直接取得 + 音量 OSD・柔らかな低周波クリック音 |
 | **PMIC / バッテリー** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 確認済 | 時計と同サイズのテキスト `%` 表示・電圧/電流・低電圧警告 |
 | **ストレージ / OTG** | 16 GB eMMC + MicroSD + USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ 確認済 | FAT32 / exFAT / NTFS / ext4 自動マウント |
-| **カメラ** | **前面 `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400**) + 背面 (調査中) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ 前面・USB / ⚠️ 背面未対応 | **前面 OV2680 動作確認済**（写真・MP4 動画撮影・ギャラリー対応 `edison-camera-app.py`）＋ USB OTG ウェブカメラ対応 |
+| **カメラ** | **前面 `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400**) + 背面 (調査中) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ 前面・USB / ✅ **Dual MIPI** | **前面 OV2680 動作確認済**（写真・MP4 動画撮影・ギャラリー対応 `edison-camera-app.py`）＋ USB OTG ウェブカメラ対応 |
 | **ダミータッチ定義** | BIOS 内 `FTSC1000:00` | `i2c_hid_acpi` / `i2c_hid` 無効化 | ✅ 対策済 | Goodix GT9271 との競合を完全に排除 |
 
 ---
@@ -84,6 +84,13 @@
 
 ![広告ブロック搭載軽量ブラウザ GNOME Web](docs/screenshots/11-web-ligero-adblock.png)
 *図 11 — Bay Trail 向け Cairo 描画と EasyList 広告ブロックを有効化した軽量ブラウザ (`web-ligero`)。*
+
+
+![Bluetooth マネージャーと A2DP 自動切替](docs/screenshots/12-bluetooth-manager.png)
+*図 12 — タスクバーの白い Bluetooth アイコンから `blueman-manager` を起動し、外部スピーカー接続時に A2DP 音声へ自動切替。*
+
+![デュアル MIPI カメラアプリ（前面 OV2680 ＋ 背面 5MP OV5648）](docs/screenshots/13-camera-dual-app.png)
+*図 13 — `antiX Touch Camera` ライブプレビュー（前面 2MP `OV2680`・背面 5MP `OV5648` ワンタップ切替、JPEG 撮影、MP4 録画対応）。*
 
 ---
 

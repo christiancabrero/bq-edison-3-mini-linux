@@ -45,7 +45,7 @@
 | **物理按键** | 音量加/减 (`115`/`114`)、电源键 | `gpio-keys` + `axp20x-pek` | ✅ 已验证 | `evdev` 直接监听 + 音量动画提示条与柔和低频提示音 |
 | **电源管理 PMIC** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 已验证 | 任务栏纯文字百分比（与时钟同字号）、电压/电流、插拔与低电量提示 |
 | **存储与 OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ 已验证 | FAT32 / exFAT / NTFS / ext4 即插即用 |
-| **摄像头** | **前置 `OV2680`** (200 万像素 @ `I2C2:0x36`, Intel **AtomISP2400**) + 后置 (开发中) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ 前置与 USB / ⚠️ 后置开发中 | **前置 OV2680 已验证**（内置 `edison-camera-app.py` 支持拍照、MP4 录像、相册缩略图与切换）+ USB OTG 摄像头即插即用 |
+| **摄像头** | **前置 `OV2680`** (200 万像素 @ `I2C2:0x36`, Intel **AtomISP2400**) + 后置 (开发中) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ 前置与 USB / ✅ **Dual MIPI** | **前置 OV2680 已验证**（内置 `edison-camera-app.py` 支持拍照、MP4 录像、相册缩略图与切换）+ USB OTG 摄像头即插即用 |
 | **无效 BIOS 节点** | BIOS 残留 `FTSC1000:00` | 屏蔽 `i2c_hid_acpi` / `i2c_hid` | ✅ 已隔离 | 避免与 Goodix GT9271 总线/复位冲突 |
 
 ---
@@ -84,6 +84,13 @@
 
 ![内置广告拦截的轻量浏览器](docs/screenshots/11-web-ligero-adblock.png)
 *图 11 — 适配 Bay Trail Cairo 渲染与 EasyList 原生去广告的 GNOME Web 轻量浏览器（`web-ligero`）。*
+
+
+![蓝牙管理器与自动 A2DP 音频切换](docs/screenshots/12-bluetooth-manager.png)
+*图 12 — 从任务栏白色蓝牙图标启动 `blueman-manager`，连接外置蓝牙音箱自动切换 A2DP 音频输出。*
+
+![双摄像头应用（前置 OV2680 + 后置 5MP OV5648）](docs/screenshots/13-camera-dual-app.png)
+*图 13 — `antiX Touch Camera` 实时预览，一键切换前置 2MP `OV2680` 与后置 5MP `OV5648` MIPI 摄像头，支持拍照与 MP4 录像。*
 
 ---
 
