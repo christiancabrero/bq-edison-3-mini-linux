@@ -97,7 +97,7 @@ case "$CHOICE" in
   scroll-normal)  set_scroll_mode normal ;;
   rot-lock)       toggle_rot_lock ;;
   rotate)         /usr/local/bin/tablet-rotate-next.sh ;;
-  bluetooth)      setsid /usr/local/bin/edison-bluetooth-ui.py </dev/null >/dev/null 2>&1 & ;;
+  bluetooth)      setsid blueman-manager </dev/null >/dev/null 2>&1 & ;;
   update-suite)   setsid /usr/local/bin/edison-update-suite.sh --gui </dev/null >/dev/null 2>&1 & ;;
   lang-en)        set_ui_lang en ;;
   lang-es)        set_ui_lang es ;;
