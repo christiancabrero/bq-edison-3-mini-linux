@@ -68,7 +68,28 @@ apply_background() {
   fi
 
   if [ "$show_wp" = "1" ]; then
-    if [ -z "$wp_img" ] || [[ "$wp_img" == "$WP_DIR/antix-touch-"* ]]; then
+    # Automatically swap between landscape & portrait variants for BOTH antiX Touch wallpaper packs
+    if [ -z "$wp_img" ] || [[ "$wp_img" == "$WP_DIR/antix-touch-minimal-"* ]]; then
+      if [[ "$wp_img" == "$WP_DIR/antix-touch-minimal-"* ]]; then
+        case "$rot" in
+          normal|inverted)
+            [ -f "$WP_DIR/antix-touch-minimal-portrait.jpg" ] && wp_img="$WP_DIR/antix-touch-minimal-portrait.jpg"
+            ;;
+          *)
+            [ -f "$WP_DIR/antix-touch-minimal-landscape.jpg" ] && wp_img="$WP_DIR/antix-touch-minimal-landscape.jpg"
+            ;;
+        esac
+      else
+        case "$rot" in
+          normal|inverted)
+            [ -f "$WP_PORTRAIT" ] && wp_img="$WP_PORTRAIT"
+            ;;
+          *)
+            [ -f "$WP_LANDSCAPE" ] && wp_img="$WP_LANDSCAPE"
+            ;;
+        esac
+      fi
+    elif [[ "$wp_img" == "$WP_DIR/antix-touch-"* ]]; then
       case "$rot" in
         normal|inverted)
           [ -f "$WP_PORTRAIT" ] && wp_img="$WP_PORTRAIT"
