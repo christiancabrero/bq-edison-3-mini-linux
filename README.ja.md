@@ -39,12 +39,13 @@
 | **GPU / 画面** | Intel HD Graphics Gen7 8" IPS 800×1280 | `i915` (`DSI-1`) | ✅ 確認済 | 起動直後から横画面表示 + Cairo レンダリング |
 | **タッチパネル** | **Goodix GT9271** (`ID 9271`, fw `1040`, 10点) | **`i2c-gpio` (`LOON0005`)** (`GPO0:84/85`, `GPO1:26`, `GPO2:3`) | ✅ 確認済 | **完全安定** (`500/500` 読取・エラー 0) |
 | **ジャイロ / 加速度** | InvenSense MPU6050 / `INVN6500` 6軸 | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ 確認済 | 4方向自動回転 + 回転オーバーレイ画面 |
-| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ 確認済 | 安定接続 + リアルタイム電波強度表示 |
-| **オーディオ** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ 確認済 | 内蔵スピーカーへ自動切替 |
-| **物理ボタン** | 音量 +/− (`115`/`114`)・電源 | `gpio-keys` + `axp20x-pek` | ✅ 確認済 | `evdev` 直接取得 + 音量 OSD・操作音フィードバック（物理・タッチ両対応） |
-| **PMIC / バッテリー** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 確認済 | タスクバー残量・電圧/電流・低電圧警告 |
+| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ 確認済 | 安定接続 + 白色4段階アーク型 Wi-Fi アイコン（切断/応答なし時は減光） |
+| **Bluetooth** | **Realtek RTL8723BS** (`OBDA8723` / `/dev/ttyS1`) | `rtk_hciattach` (`-O0`, 3 Mbps H5) + `linux-firmware` + BlueZ | ✅ 確認済 | Wi-Fi 切断なしで `hci0` スキャン・ペアリング動作を確認 |
+| **オーディオ** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire + WirePlumber anti-suspend | ✅ 確認済 | 内蔵スピーカー自動切替・初回再生時のポップノイズ解消 |
+| **物理ボタン** | 音量 +/− (`115`/`114`)・電源 | `gpio-keys` + `axp20x-pek` | ✅ 確認済 | `evdev` 直接取得 + 音量 OSD・柔らかな低周波クリック音 |
+| **PMIC / バッテリー** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 確認済 | 時計と同サイズのテキスト `%` 表示・電圧/電流・低電圧警告 |
 | **ストレージ / OTG** | 16 GB eMMC + MicroSD + USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ 確認済 | FAT32 / exFAT / NTFS / ext4 自動マウント |
-| **カメラ** | 前面 `GC0310` (`INT0310`)・背面 `GC2235` (`INT33F8`) — Intel **AtomISP2400** (MIPI) | `staging/atomisp` / `uvcvideo` | ⚠️ USB OTG のみ | 内蔵 MIPI カメラは独自カーネル (`CONFIG_INTEL_ATOMISP=m`) と `shisp_2400b0_v21.bin` が必要。USB OTG ウェブカメラ (`uvcvideo`) は即時利用可能 |
+| **カメラ** | **前面 `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400**) + 背面 (調査中) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ 前面・USB / ⚠️ 背面未対応 | **前面 OV2680 動作確認済**（写真・MP4 動画撮影・ギャラリー対応 `edison-camera-app.py`）＋ USB OTG ウェブカメラ対応 |
 | **ダミータッチ定義** | BIOS 内 `FTSC1000:00` | `i2c_hid_acpi` / `i2c_hid` 無効化 | ✅ 対策済 | Goodix GT9271 との競合を完全に排除 |
 
 ---
@@ -88,11 +89,18 @@
 
 ## クイックインストール
 
+> **すぐ起動できる Live ISO:** タッチテーマ・Bluetooth・OV2680 カメラを統合済みの **[christiancabrero/antix-touch](https://github.com/christiancabrero/antix-touch)** も利用できます。
+
+1. まず **antiX Linux x64** または **Debian 13 amd64** を 64-bit UEFI USB（Micro-USB OTG ハブ＋キーボードで `Esc`/`F7`、Secure Boot 無効、GRUB に `intel_idle.max_cstate=1 processor.max_cstate=1`）から 16 GB eMMC にインストールします。
+2. 続いて本スイートをインストールします：
+
 ```bash
 git clone https://github.com/christiancabrero/bq-edison-3-mini-linux.git
 cd bq-edison-3-mini-linux
 sudo ./install.sh --lang=ja
 ```
+
+OS 更新は公式 `apt` リポジトリから、タッチスクリプトの更新は `sudo edison-update-suite.sh` から行えます。
 
 インストール完了後、ACPI オーバーライド `/boot/acpi_goodix.cpio` を有効化するため **完全シャットダウン（約 5 秒待機）後に電源を入れ直してください**。
 

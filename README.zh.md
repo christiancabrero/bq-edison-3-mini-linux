@@ -39,12 +39,13 @@
 | **显卡 / 屏幕** | Intel HD Graphics Gen7 8" IPS 800×1280 | `i915` (`DSI-1`) | ✅ 已验证 | 启动即原生横屏 + GTK4/WebKit Cairo 渲染 |
 | **触摸屏** | **Goodix GT9271** (`ID 9271`, fw `1040`, 10 点) | **`i2c-gpio` (`LOON0005`)** (`GPO0:84/85`, `GPO1:26`, `GPO2:3`) | ✅ 已验证 | **磐石稳定**（`500/500` 压测 0 错误） |
 | **陀螺仪 / 加速度** | InvenSense MPU6050 / `INVN6500` 六轴 | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ 已验证 | 四向自动旋转 + 全屏旋转过渡动画 |
-| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ 已验证 | 稳定联网 + 桌面实时信号质量条 |
-| **音频** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ 已验证 | 自动路由至内置扬声器 |
-| **物理按键** | 音量加/减 (`115`/`114`)、电源键 | `gpio-keys` + `axp20x-pek` | ✅ 已验证 | `evdev` 直接监听 + 音量动画提示条与清脆提示音（物理按键与触控滑块均支持） |
-| **电源管理 PMIC** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 已验证 | 任务栏百分比、电压/电流、插拔与低电量提示 |
+| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ 已验证 | 稳定联网 + 任务栏白色四段扇形信号图标（断网/无 ping 自动变暗）+ Conky 部件 |
+| **蓝牙** | **Realtek RTL8723BS** (`OBDA8723` / `/dev/ttyS1`) | `rtk_hciattach` (`-O0`, 3 Mbps H5) + 官方 `linux-firmware` + BlueZ | ✅ 已验证 | `hci0` 扫描与配对正常，且 **Wi-Fi 零掉线** |
+| **音频** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire + WirePlumber 防休眠 | ✅ 已验证 | 自动路由至内置扬声器，消除首次按键爆音 |
+| **物理按键** | 音量加/减 (`115`/`114`)、电源键 | `gpio-keys` + `axp20x-pek` | ✅ 已验证 | `evdev` 直接监听 + 音量动画提示条与柔和低频提示音 |
+| **电源管理 PMIC** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ 已验证 | 任务栏纯文字百分比（与时钟同字号）、电压/电流、插拔与低电量提示 |
 | **存储与 OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ 已验证 | FAT32 / exFAT / NTFS / ext4 即插即用 |
-| **摄像头** | 前置 `GC0310` (`INT0310`) 与后置 `GC2235` (`INT33F8`) — Intel **AtomISP2400** (MIPI) | `staging/atomisp` / `uvcvideo` | ⚠️ 仅支持 USB OTG | 内置 MIPI 摄像头需自编译开启 `CONFIG_INTEL_ATOMISP=m`、专有固件 `shisp_2400b0_v21.bin` 及 ACPI `_STA` 覆盖；USB OTG 摄像头 (`uvcvideo`) 即插即用 |
+| **摄像头** | **前置 `OV2680`** (200 万像素 @ `I2C2:0x36`, Intel **AtomISP2400**) + 后置 (开发中) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ 前置与 USB / ⚠️ 后置开发中 | **前置 OV2680 已验证**（内置 `edison-camera-app.py` 支持拍照、MP4 录像、相册缩略图与切换）+ USB OTG 摄像头即插即用 |
 | **无效 BIOS 节点** | BIOS 残留 `FTSC1000:00` | 屏蔽 `i2c_hid_acpi` / `i2c_hid` | ✅ 已隔离 | 避免与 Goodix GT9271 总线/复位冲突 |
 
 ---
@@ -88,11 +89,18 @@
 
 ## 快速安装
 
+> **开箱即用 Live ISO：** 如需直接体验已集成触控主题、蓝牙、OV2680 前置摄像头与自适应壁纸的 Live 镜像，请访问配套仓库 **[christiancabrero/antix-touch](https://github.com/christiancabrero/antix-touch)**。
+
+1. 先通过 Micro-USB OTG 扩展坞连接键盘与 64 位 UEFI 启动 U 盘（开机按 `Esc`/`F7` 进入 BIOS，关闭 Secure Boot，GRUB 启动项加入 `intel_idle.max_cstate=1 processor.max_cstate=1`）在 16 GB eMMC 上安装 **antiX Linux x64** 或 **Debian 13 amd64**。
+2. 联网后运行安装脚本：
+
 ```bash
 git clone https://github.com/christiancabrero/bq-edison-3-mini-linux.git
 cd bq-edison-3-mini-linux
 sudo ./install.sh --lang=zh
 ```
+
+系统与内核更新继续使用官方 `apt` 仓库；触控套件脚本可通过 `sudo edison-update-suite.sh` 随时从 GitHub 更新。
 
 安装完成后请 **完全关机等待约 5 秒再开机**，使 GRUB 加载 `/boot/acpi_goodix.cpio` 并完成 GT9271 硬件复位。
 

@@ -33,6 +33,8 @@ Todo el conjunto está verificado sobre un **kernel Linux 6.x moderno** (`6.6.13
 - Drivers maduros en mainline para **`goodix_ts`**, Wi-Fi SDIO **`r8723bs`**, audio SOF **`sof-audio-acpi-intel-byt` + `rt5640`**, IMU **`inv-mpu6050-i2c`** y gestión energética **`axp288`**.
 - Eventos nativos **`REL_WHEEL_HI_RES`** para un desplazamiento táctil de 2 dedos ultra suave.
 
+> **ISO Live lista para arrancar disponible:** ¿Quieres probarlo o instalarlo todo listo de fábrica (tema táctil `EdisonTouch`, Bluetooth, cámara frontal OV2680, App de Cámara y wallpapers orientativos)? Visita el repositorio hermano **[christiancabrero/antix-touch](https://github.com/christiancabrero/antix-touch)**.
+
 ---
 
 ## Matriz de Compatibilidad Hardware Verificada
@@ -46,12 +48,13 @@ Todo el conjunto está verificado sobre un **kernel Linux 6.x moderno** (`6.6.13
 | **GPU / Pantalla** | Intel HD Graphics Gen7 8" IPS 800×1280 | `i915` (`DSI-1`) | ✅ Verificado | Horizontal nativo desde el ms 0 (`10-edison-display.conf`); Cairo para GTK4/WebKitGTK |
 | **Panel táctil** | **Goodix GT9271** (`ID 9271`, fw `1040`, 10 puntos) | `GDIX1001` @ `0x14` vía **`i2c-gpio` (`LOON0005`)** en `GPO0` pines 84/85, `GPO1:26` RST, `GPO2:3` IRQ 68 | ✅ Verificado | **Estabilidad *rock-solid*** (`500/500` lecturas en estrés, 0 errores); sustituye a `80860F41:03` |
 | **Giroscopio / Acel.** | InvenSense MPU6050 / `INVN6500` 6 ejes | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Verificado | Autorrotación calibrada en 4 orientaciones + pantalla de transición al girar |
-| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Verificado | Conexión estable + señal en tiempo real vía ConnMan y `/proc/net/wireless` |
-| **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ Verificado | Enrutado automático a altavoces internos en lugar del HDMI desconectado |
-| **Botones físicos** | Subir/Bajar volumen (`115`/`114`), Encendido | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verificado | Escucha directa `evdev` en `edison-power-osd.py` con pill animada y sonido de feedback al subir/bajar volumen (físico y táctil) |
-| **PMIC / Batería** | X-Powers **AXP288** (`INT33F4:00` @ `0x34`) | `axp288_fuel_gauge`, `axp288_charger`, `axp288_adc` | ✅ Verificado | `%` en barra, `V`/`mA`, pills de cargador y avisos por bajo voltaje |
+| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Verificado | Conexión estable, icono blanco en barra con 4 segmentos en arco (atenuado sin señal/ping) y widget Conky |
+| **Bluetooth** | **Realtek RTL8723BS** (`OBDA8723` en `/dev/ttyS1`) | `rtk_hciattach` (`-O0`, 3 Mbps H5) + firmware oficial `linux-firmware` (`rtl8723bs_fw.bin`) + BlueZ | ✅ Verificado | Escaneo y emparejamiento en `hci0` con **0 cortes de Wi-Fi** (sin alterar `GPO1:24/25`) |
+| **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire + regla anti-suspend WirePlumber | ✅ Verificado | Enrutado automático a altavoces internos; sin petardazo eléctrico al despertar el DAC |
+| **Botones físicos** | Subir/Bajar volumen (`115`/`114`), Encendido | `gpio-keys` (`INTCFD9:00`) + `axp20x-pek` | ✅ Verificado | Escucha `evdev` directa en `edison-power-osd.py` con pill animada y sonido suave de baja frecuencia (físico y táctil) |
+| **PMIC / Batería** | X-Powers **AXP288** (`INT33F4:00` @ `0x34`) | `axp288_fuel_gauge`, `axp288_charger`, `axp288_adc` | ✅ Verificado | Indicador `%` solo texto en barra igual al tamaño del reloj, `V`/`mA`, pills de carga y avisos por bajo voltaje |
 | **Almacenamiento / OTG** | 16 GB eMMC + MicroSD + Micro-USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Verificado | Montaje automático para FAT32, exFAT, NTFS y ext4 |
-| **Cámaras** | Frontal `GC0310` (`INT0310`) y Trasera `GC2235` (`INT33F8`) vía Intel **AtomISP2400** (`8086:0F38`, MIPI CSI-2) | `staging/atomisp` (internas) / `uvcvideo` (USB OTG) | ⚠️ Solo USB OTG | Las cámaras MIPI internas requieren kernel propio (`CONFIG_INTEL_ATOMISP=m`), firmware propietario `shisp_2400b0_v21.bin` y override ACPI `_STA`; **las webcams USB OTG funcionan plug-and-play** (`uvcvideo`) |
+| **Cámaras** | **Frontal `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400** `8086:0F38`) + Trasera MIPI (WIP) + USB OTG | `staging/atomisp` + `ov2680` + `acpi/ssdt_edison_cam.dsl` + `shisp_2400b0_v21.bin` / `uvcvideo` | ✅ Frontal y USB / ⚠️ Trasera WIP | **Cámara frontal OV2680 verificada** (fotos y vídeo MP4 desde `edison-camera-app.py` con vista previa, botón de cambio y miniatura de galería) + **webcams USB OTG plug-and-play**; sensor trasero MIPI aún sin respuesta en I2C2 |
 | **Táctil fantasma** | Entrada BIOS `FTSC1000:00` | Blacklist `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralizado | Evita colisiones de bus, IRQ y pin reset con Goodix GT9271 |
 
 ---
@@ -93,12 +96,45 @@ Todo el conjunto está verificado sobre un **kernel Linux 6.x moderno** (`6.6.13
 
 ---
 
+## Guía previa: cómo instalar antiX o Debian en la bq Edison 3 Mini
+
+> **Atajo directo:** Si prefieres arrancar una ISO Live ya preparada con todo integrado (tema táctil `EdisonTouch`, Goodix táctil, Bluetooth, cámara frontal OV2680, App de Cámara y wallpapers orientativos), utiliza directamente la variante **[antiX Touch](https://github.com/christiancabrero/antix-touch)**.
+
+Si deseas instalar primero un **antiX Linux** oficial (recomendado) o **Debian** limpio:
+
+1. **Prepara un USB de arranque UEFI 64 bits:**
+   - Descarga la ISO de **antiX 26.x x64-full** (IceWM + kernel Linux 6.6+) o **Debian 13 (Trixie) amd64**.
+   - Grábala en un pendrive con BalenaEtcher, Rufus (modo DD) o `dd if=imagen.iso of=/dev/sdX bs=4M status=progress`.
+2. **Conecta un hub Micro-USB OTG:**
+   - Conecta teclado USB, ratón USB y el pendrive de arranque (el panel táctil quedará operativo al terminar la post-instalación).
+3. **Accede a la BIOS / Menú de arranque UEFI:**
+   - Enciende la tablet pulsando repetidamente **`Esc`** o **`F7`** en el teclado USB.
+   - Comprueba en la BIOS que **Secure Boot = Disabled** (la tablet usa UEFI 64 bits nativo, no requiere `bootia32.efi`).
+   - Selecciona el pendrive USB en *Boot Override*.
+   - *(Consejo)* En GRUB pulsa `e` y añade `intel_idle.max_cstate=1 processor.max_cstate=1` en la línea `linux` para evitar cuelgues Bay Trail durante la instalación.
+4. **Instala en la eMMC interna de 16 GB:**
+   - Instala sobre la eMMC interna (`/dev/mmcblk0` o `/dev/mmcblk1`).
+   - Particionado recomendado para 16 GB: `256 MB EFI (FAT32)` + resto para `/` (`ext4`), usando **`zram`** en vez de partición swap para cuidar la memoria eMMC.
+   - Si usas Debian netinst, instala `icewm`, `zzzfm`, `xorg`, `connman` y `firmware-realtek` (repositorio `non-free-firmware`) para el Wi-Fi RTL8723BS.
+5. **Arranca el sistema instalado, conecta el Wi-Fi y ejecuta el script de post-instalación:**
+
+---
+
 ## Instalación rápida
 
 ```bash
 git clone https://github.com/christiancabrero/bq-edison-3-mini-linux.git
 cd bq-edison-3-mini-linux
 sudo ./install.sh --lang=es
+```
+
+### Actualizaciones del sistema y de los scripts
+
+- **Actualizaciones oficiales del SO y kernel:** se reciben directamente desde los repositorios oficiales de antiX / Debian (`sudo apt update && sudo apt upgrade`).
+- **Actualizaciones de los scripts táctiles:** puedes actualizar en cualquier momento los scripts, traducciones y tema directamente desde este repositorio de GitHub (o desde el acceso directo **Actualizar Scripts** / Ajustes Táctiles):
+
+```bash
+sudo edison-update-suite.sh
 ```
 
 Para instalación desatendida con extras (GNOME Web AdBlock, Remmina 2.ª pantalla Win/Mac, exFAT/NTFS):
@@ -133,4 +169,4 @@ edison-touch-settings.sh lang es   # Cambiar idioma (en / es / fr / zh / ja)
 
 ## Licencia
 
-[Licencia MIT](LICENSE)
+[Licencia MIT](LICENSE) — consulta [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) para atribuciones de kernel y firmware oficial.

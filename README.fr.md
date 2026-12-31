@@ -39,12 +39,13 @@ Testé sur **Linux `6.6.139-antix.1-amd64-smp` (base Debian 13 Trixie)** pour un
 | **GPU / Écran** | Intel HD Graphics Gen7 8" IPS 800×1280 | `i915` (`DSI-1`) | ✅ Vérifié | Paysage natif dès le démarrage + rendu Cairo GTK4/WebKit |
 | **Écran tactile** | **Goodix GT9271** (`ID 9271`, fw `1040`, 10 pts) | `GDIX1001` @ `0x14` via **`i2c-gpio` (`LOON0005`)** (`GPO0:84/85`) | ✅ Vérifié | **Rock-solid** (`500/500` lectures, 0 erreur) |
 | **Gyroscope** | InvenSense MPU6050 / `INVN6500` 6 axes | `inv-mpu6050-i2c` + `iio-sensor-proxy` | ✅ Vérifié | Rotation auto 4 axes + écran animé de transition |
-| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Vérifié | Connexion stable + télémétrie signal en direct |
-| **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire | ✅ Vérifié | Routage automatique vers haut-parleurs internes |
-| **Boutons physiques** | Volume + / − (`115`/`114`), Power | `gpio-keys` + `axp20x-pek` | ✅ Vérifié | Écoute `evdev` directe + pill OSD et son de retour volume (boutons & tactile) |
-| **PMIC / Batterie** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ Vérifié | `%` barre, `V`/`mA`, alertes chargeur & basse tension |
+| **Wi-Fi** | Realtek RTL8723BS SDIO (802.11n) | `r8723bs` (`wlan0`) | ✅ Vérifié | Connexion stable + icône blanche 4 arcs (atténuée sans signal/ping) + widget Conky |
+| **Bluetooth** | **Realtek RTL8723BS** (`OBDA8723` sur `/dev/ttyS1`) | `rtk_hciattach` (`-O0`, 3 Mbps H5) + `linux-firmware` + BlueZ | ✅ Vérifié | Scan & appairage `hci0` avec **0 coupure Wi-Fi** |
+| **Audio** | Intel Bay Trail-CR SOF + Realtek ALC5640 | `sof-audio-acpi-intel-byt` + `bytcr_rt5640` + PipeWire + WirePlumber anti-suspend | ✅ Vérifié | Haut-parleurs internes auto-routés, zéro claquement DAC |
+| **Boutons physiques** | Volume + / − (`115`/`114`), Power | `gpio-keys` + `axp20x-pek` | ✅ Vérifié | Écoute `evdev` directe + pill OSD + son doux basse fréquence |
+| **PMIC / Batterie** | X-Powers **AXP288** (`0x34`) | `axp288_fuel_gauge`, `axp288_charger` | ✅ Vérifié | `%` texte seul (taille horloge), `V`/`mA`, alertes chargeur & basse tension |
 | **Stockage / OTG** | 16 Go eMMC + MicroSD + USB OTG | `mmcblk` + `udevil`/`devmon` (`exfatprogs`, `ntfs-3g`) | ✅ Vérifié | Montage automatique FAT32 / exFAT / NTFS / ext4 |
-| **Caméras** | Avant `GC0310` (`INT0310`) & Arrière `GC2235` (`INT33F8`) — Intel **AtomISP2400** (MIPI CSI-2) | `staging/atomisp` / `uvcvideo` | ⚠️ USB OTG uniquement | Caméras MIPI internes non actives sans noyau compilé (`CONFIG_INTEL_ATOMISP=m`) + firmware `shisp_2400b0_v21.bin` ; webcams USB OTG prêtes (`uvcvideo`) |
+| **Caméras** | **Avant `OV2680`** (2 MP @ `I2C2:0x36`, Intel **AtomISP2400**) + Arrière (WIP) + USB OTG | `staging/atomisp` + `ov2680` + `ssdt_edison_cam.dsl` / `uvcvideo` | ✅ Avant & USB / ⚠️ Arrière WIP | **OV2680 avant vérifiée** (App Caméra photo + vidéo MP4 + galerie) + webcams USB OTG ; capteur arrière MIPI en cours |
 | **Tactile fantôme** | Entrée BIOS `FTSC1000:00` | Blacklist `i2c_hid_acpi` / `i2c_hid` | ✅ Neutralisé | Supprime les conflits bus/IRQ/reset |
 
 ---
@@ -88,11 +89,18 @@ Testé sur **Linux `6.6.139-antix.1-amd64-smp` (base Debian 13 Trixie)** pour un
 
 ## Installation rapide
 
+> **ISO Live prête à l'emploi :** Découvrez le dépôt compagnon **[christiancabrero/antix-touch](https://github.com/christiancabrero/antix-touch)** (thème `EdisonTouch`, Bluetooth, caméra OV2680 et fonds d'écran adaptatifs inclus).
+
+1. Installez d'abord **antiX Linux x64** ou **Debian 13 amd64** (UEFI 64 bits, Secure Boot désactivé, `Esc`/`F7` via hub Micro-USB OTG + clavier, ajoutez `intel_idle.max_cstate=1 processor.max_cstate=1` dans GRUB).
+2. Exécutez ensuite :
+
 ```bash
 git clone https://github.com/christiancabrero/bq-edison-3-mini-linux.git
 cd bq-edison-3-mini-linux
 sudo ./install.sh --lang=fr
 ```
+
+Mises à jour du système via `apt` officiel ; mise à jour des scripts tactiles via `sudo edison-update-suite.sh`.
 
 Après l'installation, effectuez un **arrêt complet (~5 secondes)** puis rallumez la tablette pour charger `/boot/acpi_goodix.cpio`.
 
