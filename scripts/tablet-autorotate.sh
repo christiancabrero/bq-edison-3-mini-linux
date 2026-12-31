@@ -62,6 +62,7 @@ apply_background() {
   fi
   [ -z "$wp_color" ] && wp_color="0f172a"
 
+  # Default to antiX Touch orientation-aware wallpaper pack unless user explicitly disabled wallpaper
   if [ -z "$show_wp" ] && [ -f "$WP_LANDSCAPE" ]; then
     show_wp="1"
     wp_img="$WP_LANDSCAPE"
@@ -123,6 +124,7 @@ apply_background() {
     fi
   fi
 
+  # Clear cached root pixmap atoms so xcompmgr never flashes stale wallpaper
   xprop -root -remove _XROOTPMAP_ID 2>/dev/null || true
   xprop -root -remove ESETROOT_PMAP_ID 2>/dev/null || true
   [ -f "$zzz_sess" ] && sed -i "s/^show_wallpaper=.*/show_wallpaper=0/" "$zzz_sess" 2>/dev/null || true
@@ -151,8 +153,10 @@ apply_xrandr() {
     return
   fi
 
+  # 0. Show fullscreen rotation splash overlay immediately to hide redraws
   start_overlay
 
+  # 1. Gracefully stop zzzfm --desktop BEFORE xrandr resize to prevent GTK3/zzzfm segfault
   if pgrep -f "zzzfm --desktop" >/dev/null 2>&1; then
     pkill -TERM -f "zzzfm --desktop" 2>/dev/null || true
     for _ in 1 2 3 4 5; do
@@ -162,10 +166,12 @@ apply_xrandr() {
     pkill -KILL -f "zzzfm --desktop" 2>/dev/null || true
   fi
 
+  # 2. Update rotation state & rotate display
   echo "$rot" > /tmp/edison_rot 2>/dev/null || true
   xrandr --output "$out" --rotate "$rot" 2>/dev/null || true
   sleep 0.12
 
+  # 3. Sync raw touchscreen matrix (fallback) and keep Edison Touch Mouse identity
   while IFS= read -r tid; do
     [ -n "$tid" ] && xinput set-prop "$tid" "Coordinate Transformation Matrix" $matrix 2>/dev/null || true
   done < <(xinput list 2>/dev/null | awk "/slave[[:space:]]+pointer/ && tolower(\$0) ~ /goodix|gt9|ftsc|silead/ { for(i=1;i<=NF;i++) if(\$i ~ /^id=/) { sub(/^id=/,\"\",\$i); print \$i } }")
@@ -178,18 +184,29 @@ apply_xrandr() {
     sudo nohup env DISPLAY=:0 XAUTHORITY="$XAUTHORITY" nice -n -20 /usr/local/bin/touch-gestures.py >/tmp/touch_gestures.log 2>&1 </dev/null &
   fi
 
+  # 4. Apply orientation-aware wallpaper (or user custom background / solid color)
   apply_background "$rot"
+
+  # 5. Relaunch zzzfm --desktop cleanly at new dimensions
   setsid zzzfm --desktop </dev/null >/dev/null 2>&1 &
 
+  # 6. Re-anchor Conky cleanly to the top-right corner
   pkill -x conky 2>/dev/null || true
   sleep 0.25
   setsid conky </dev/null >/dev/null 2>&1 &
 
+  # 7. Let zzzfm & conky paint first frame, then smoothly fade out overlay
   sleep 0.25
   stop_overlay
 }
 
+is_rot_locked() {
+  local lf="$HOME/.config/edison-touch/rot_lock"
+  [ -f "$lf" ] && [ "$(tr -d ' \r\n' < "$lf" 2>/dev/null)" = "1" ]
+}
+
 map_sensor() {
+  is_rot_locked && return 0
   case "$1" in
     right-up)  apply_xrandr normal ;;
     bottom-up) apply_xrandr left ;;
