@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-antiX Touch Camera App (GTK3 + Cairo + V4L2 MMAP + ffmpeg)
-- Live camera preview (works with Intel AtomISP OV2680 padded YU12 & USB UVC cameras)
-- Instant photo capture to ~/Pictures/ with shutter flash & gallery thumbnail preview
+antiX Touch Camera App (GTK3 + Cairo + V4L2 MMAP + non-blocking ffmpeg pipe)
+- Deadlock-free live preview (dedicated stdout reader thread + zero-copy Cairo RGB24/BGR0)
+- Works with Intel AtomISP OV2680 (padded YU12) & USB UVC cameras (YUYV / MJPG)
+- Instant photo capture to ~/Pictures/ (ffmpeg/GdkPixbuf.new_from_bytes) + gallery thumbnail
 - Live MP4 video recording with pulsing REC timer
-- Multi-camera switching (Front / Rear / USB OTG)
+- Multi-camera switcher (Front / Rear / USB OTG)
 - 5-language i18n support (en, es, fr, zh, ja via edison_i18n)
 """
 import ctypes
@@ -45,6 +46,7 @@ VIDIOC_QBUF      = 0xC058560F
 VIDIOC_DQBUF     = 0xC0585611
 VIDIOC_STREAMON  = 0x40045612
 VIDIOC_STREAMOFF = 0x40045613
+VIDIOC_S_INPUT   = 0xC0045627
 
 V4L2_BUF_TYPE_VIDEO_CAPTURE = 1
 V4L2_MEMORY_MMAP            = 1
@@ -58,6 +60,7 @@ def fourcc(s):
 
 
 FMT_YU12 = fourcc("YU12")
+FMT_NV12 = fourcc("NV12")
 FMT_YUYV = fourcc("YUYV")
 FMT_MJPG = fourcc("MJPG")
 
@@ -152,7 +155,10 @@ def discover_cameras():
     """Return list of dicts: {path, driver, card, label} for usable capture nodes."""
     cams = []
     seen_atomisp = False
-    for path in sorted(glob.glob("/dev/video*"), key=lambda p: int(p.replace("/dev/video", "")) if p.replace("/dev/video", "").isdigit() else 999):
+    for path in sorted(
+        glob.glob("/dev/video*"),
+        key=lambda p: int(p.replace("/dev/video", "")) if p.replace("/dev/video", "").isdigit() else 999,
+    ):
         try:
             fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         except OSError:
@@ -185,8 +191,23 @@ def discover_cameras():
     return cams
 
 
+def read_exact(stream, n):
+    """Read exactly n bytes from a binary stream, returning None on EOF."""
+    buf = bytearray()
+    while len(buf) < n:
+        chunk = stream.read(n - len(buf))
+        if not chunk:
+            return None
+        buf.extend(chunk)
+    return bytes(buf)
+
+
 class V4L2StreamWorker:
-    """Background V4L2 MMAP capture + ffmpeg RGB24 converter + optional MP4 recorder."""
+    """
+    Deadlock-free V4L2 MMAP capture + decoupled ffmpeg BGRA/BGR0 converter + optional MP4 recorder.
+    Writing raw V4L2 frames to ffmpeg.stdin and reading BGR0 frames from ffmpeg.stdout
+    run on SEPARATE threads so pipe buffering can NEVER stall.
+    """
 
     def __init__(self, dev_path, on_frame, on_error):
         self.dev_path = dev_path
@@ -196,6 +217,7 @@ class V4L2StreamWorker:
         self.thread = None
         self.width = 640
         self.height = 480
+        self.bytesperline = 640
         self.pixfmt = FMT_YU12
 
         self._rec_lock = threading.Lock()
@@ -213,7 +235,7 @@ class V4L2StreamWorker:
         self.stop_evt.set()
         self.stop_recording()
         if self.thread and self.thread.is_alive():
-            self.thread.join(timeout=2.0)
+            self.thread.join(timeout=2.5)
 
     def start_recording(self, out_path):
         with self._rec_lock:
@@ -228,7 +250,7 @@ class V4L2StreamWorker:
             for enc in encoders:
                 cmd = [
                     "ffmpeg", "-y", "-loglevel", "error",
-                    "-f", "rawvideo", "-pix_fmt", "rgb24",
+                    "-f", "rawvideo", "-pix_fmt", "bgr0",
                     "-s", f"{self.width}x{self.height}", "-r", "15",
                     "-i", "pipe:0",
                     *enc,
@@ -267,7 +289,7 @@ class V4L2StreamWorker:
         except Exception:
             pass
         try:
-            proc.wait(timeout=4.0)
+            proc.wait(timeout=5.0)
         except Exception:
             try:
                 proc.kill()
@@ -291,17 +313,72 @@ class V4L2StreamWorker:
             except Exception:
                 pass
         if t is not None and t.is_alive():
-            t.join(timeout=4.5)
+            t.join(timeout=5.0)
         return out_path
+
+    def _emit_bgr0(self, bgr0_bytes):
+        with self._rec_lock:
+            if self._rec_queue is not None:
+                try:
+                    self._rec_queue.put_nowait(bgr0_bytes)
+                except queue.Full:
+                    pass
+        self.on_frame(bgr0_bytes, self.width, self.height)
+
+    def _conv_reader(self, conv, frame_bytes):
+        while not self.stop_evt.is_set():
+            data = read_exact(conv.stdout, frame_bytes)
+            if data is None:
+                break
+            self._emit_bgr0(data)
+
+    def _extract_raw_frame(self, mm, bytesused):
+        w, h, bpl = self.width, self.height, self.bytesperline
+        mm.seek(0)
+        if self.pixfmt == FMT_YU12:
+            if bpl <= w:
+                return mm.read(w * h * 3 // 2)
+            # Strip stride padding per plane if driver padded bytesperline
+            y_plane = b"".join(mm.read(bpl)[:w] for _ in range(h))
+            uv_bpl = bpl // 2
+            uv_w = w // 2
+            u_plane = b"".join(mm.read(uv_bpl)[:uv_w] for _ in range(h // 2))
+            v_plane = b"".join(mm.read(uv_bpl)[:uv_w] for _ in range(h // 2))
+            return y_plane + u_plane + v_plane
+        if self.pixfmt == FMT_NV12:
+            if bpl <= w:
+                return mm.read(w * h * 3 // 2)
+            y_plane = b"".join(mm.read(bpl)[:w] for _ in range(h))
+            uv_plane = b"".join(mm.read(bpl)[:w] for _ in range(h // 2))
+            return y_plane + uv_plane
+        if self.pixfmt == FMT_YUYV:
+            row_bytes = w * 2
+            if bpl <= row_bytes:
+                return mm.read(row_bytes * h)
+            return b"".join(mm.read(bpl)[:row_bytes] for _ in range(h))
+        return mm.read(bytesused)
 
     def _run(self):
         fd = -1
         mmaps = []
         conv = None
+        reader_t = None
         try:
             fd = os.open(self.dev_path, os.O_RDWR)
+            # Select input 0 cleanly (required by AtomISP on some boots)
+            try:
+                inp = ctypes.c_int(0)
+                fcntl.ioctl(fd, VIDIOC_S_INPUT, inp)
+            except OSError:
+                pass
+
             chosen = None
-            for pf, pix_name in ((FMT_YU12, "yuv420p"), (FMT_YUYV, "yuyv422"), (FMT_MJPG, "mjpeg")):
+            for pf, pix_name in (
+                (FMT_YU12, "yuv420p"),
+                (FMT_NV12, "nv12"),
+                (FMT_YUYV, "yuyv422"),
+                (FMT_MJPG, "mjpeg"),
+            ):
                 fmt = v4l2_format()
                 fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE
                 fmt.fmt.pix.width = 640
@@ -310,16 +387,16 @@ class V4L2StreamWorker:
                 fmt.fmt.pix.field = 1
                 try:
                     fcntl.ioctl(fd, VIDIOC_S_FMT, fmt)
-                    if fmt.fmt.pix.pixelformat == pf:
-                        chosen = (pf, pix_name, fmt.fmt.pix.width, fmt.fmt.pix.height)
+                    if fmt.fmt.pix.pixelformat == pf and fmt.fmt.pix.width > 0 and fmt.fmt.pix.height > 0:
+                        chosen = (pf, pix_name, fmt.fmt.pix.width, fmt.fmt.pix.height, fmt.fmt.pix.bytesperline)
                         break
                 except OSError:
                     continue
             if chosen is None:
-                raise RuntimeError("No supported pixel format (YU12/YUYV/MJPG)")
+                raise RuntimeError("No supported pixel format (YU12/NV12/YUYV/MJPG)")
 
-            self.pixfmt, pix_name, self.width, self.height = chosen
-            rgb_size = self.width * self.height * 3
+            self.pixfmt, pix_name, self.width, self.height, self.bytesperline = chosen
+            bgr0_size = self.width * self.height * 4
 
             req = v4l2_requestbuffers()
             req.count = 4
@@ -342,20 +419,26 @@ class V4L2StreamWorker:
             btype = ctypes.c_int(V4L2_BUF_TYPE_VIDEO_CAPTURE)
             fcntl.ioctl(fd, VIDIOC_STREAMON, btype)
 
-            if self.pixfmt in (FMT_YU12, FMT_YUYV):
+            # Low-latency decoupled ffmpeg converter -> BGR0 (native little-endian Cairo RGB24)
+            if self.pixfmt in (FMT_YU12, FMT_NV12, FMT_YUYV):
                 conv = subprocess.Popen(
                     [
                         "ffmpeg", "-loglevel", "error",
+                        "-fflags", "nobuffer", "-flags", "low_delay",
+                        "-probesize", "32", "-analyzeduration", "0",
                         "-f", "rawvideo", "-pix_fmt", pix_name,
                         "-s", f"{self.width}x{self.height}",
                         "-i", "pipe:0",
-                        "-f", "rawvideo", "-pix_fmt", "rgb24",
+                        "-f", "rawvideo", "-pix_fmt", "bgr0",
+                        "-flush_packets", "1",
                         "pipe:1",
                     ],
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
                 )
+                reader_t = threading.Thread(target=self._conv_reader, args=(conv, bgr0_size), daemon=True)
+                reader_t.start()
 
             frame_idx = 0
             last_emit = 0.0
@@ -372,56 +455,37 @@ class V4L2StreamWorker:
                     continue
 
                 mm, _ = mmaps[b.index]
-                mm.seek(0)
-                if self.pixfmt == FMT_YU12:
-                    raw = mm.read(self.width * self.height * 3 // 2)
-                elif self.pixfmt == FMT_YUYV:
-                    raw = mm.read(self.width * self.height * 2)
-                else:
-                    raw = mm.read(b.bytesused)
-
+                raw = self._extract_raw_frame(mm, b.bytesused)
                 fcntl.ioctl(fd, VIDIOC_QBUF, b)
+
                 frame_idx += 1
+                # Discard first 3 AE/AWB warm-up frames
                 if frame_idx <= 3:
                     continue
 
                 now = time.monotonic()
-                if now - last_emit < 0.062:
+                if now - last_emit < 0.064:
                     continue
                 last_emit = now
 
-                rgb = None
                 if conv is not None:
                     try:
                         conv.stdin.write(raw)
                         conv.stdin.flush()
-                        buf = bytearray()
-                        while len(buf) < rgb_size:
-                            chunk = conv.stdout.read(rgb_size - len(buf))
-                            if not chunk:
-                                break
-                            buf.extend(chunk)
-                        if len(buf) == rgb_size:
-                            rgb = bytes(buf)
                     except Exception:
                         break
                 else:
                     p = subprocess.run(
-                        ["ffmpeg", "-loglevel", "error", "-f", "mjpeg", "-i", "pipe:0",
-                         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.width}x{self.height}", "pipe:1"],
+                        [
+                            "ffmpeg", "-loglevel", "error",
+                            "-f", "mjpeg", "-i", "pipe:0",
+                            "-f", "rawvideo", "-pix_fmt", "bgr0",
+                            "-s", f"{self.width}x{self.height}", "pipe:1",
+                        ],
                         input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1.5
                     )
-                    if len(p.stdout) == rgb_size:
-                        rgb = p.stdout
-
-                if rgb is not None:
-                    with self._rec_lock:
-                        if self._rec_queue is not None:
-                            try:
-                                self._rec_queue.put_nowait(rgb)
-                            except queue.Full:
-                                pass
-                    self.on_frame(rgb, self.width, self.height)
+                    if len(p.stdout) == bgr0_size:
+                        self._emit_bgr0(p.stdout)
 
         except Exception as exc:
             if not self.stop_evt.is_set():
@@ -440,6 +504,8 @@ class V4L2StreamWorker:
                         conv.kill()
                     except Exception:
                         pass
+            if reader_t is not None and reader_t.is_alive():
+                reader_t.join(timeout=1.0)
             if fd >= 0:
                 try:
                     btype = ctypes.c_int(V4L2_BUF_TYPE_VIDEO_CAPTURE)
@@ -480,7 +546,8 @@ class CameraApp(Gtk.Window):
         self.cam_idx = 0
         self.worker = None
 
-        self.latest_pixbuf = None
+        self.latest_bgr0 = None
+        self.latest_surface = None
         self.latest_size = (640, 480)
         self.gallery_thumb = None
         self.latest_photo_path = None
@@ -542,14 +609,15 @@ class CameraApp(Gtk.Window):
         self.cam_idx = idx % len(self.cameras)
         cam = self.cameras[self.cam_idx]
         self.error_msg = ""
-        self.latest_pixbuf = None
+        self.latest_bgr0 = None
+        self.latest_surface = None
         self.worker = V4L2StreamWorker(
             cam["path"],
             on_frame=self._on_worker_frame,
             on_error=self._on_worker_error,
         )
         self.worker.start()
-        self._show_toast(f"{cam['label']} ({cam['path']})", 2.0)
+        self._show_toast(f"{cam['label']} ({cam['path']})", 2.2)
 
     def _stop_camera(self):
         if self.recording:
@@ -558,22 +626,14 @@ class CameraApp(Gtk.Window):
             self.worker.stop()
             self.worker = None
 
-    def _on_worker_frame(self, rgb_bytes, w, h):
+    def _on_worker_frame(self, bgr0_bytes, w, h):
         def _apply():
             try:
-                pb = GdkPixbuf.Pixbuf.new_from_data(
-                    rgb_bytes,
-                    GdkPixbuf.Colorspace.RGB,
-                    False,
-                    8,
-                    w,
-                    h,
-                    w * 3,
-                    None,
-                    None,
-                )
-                pb._backing = rgb_bytes
-                self.latest_pixbuf = pb
+                buf = bytearray(bgr0_bytes)
+                surf = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_RGB24, w, h, w * 4)
+                surf._backing = buf  # Keep buffer alive while Cairo holds pointer
+                self.latest_bgr0 = bgr0_bytes
+                self.latest_surface = surf
                 self.latest_size = (w, h)
                 self.canvas.queue_draw()
             except Exception:
@@ -589,13 +649,26 @@ class CameraApp(Gtk.Window):
         GLib.idle_add(_apply)
 
     def _take_photo(self):
-        if self.latest_pixbuf is None:
+        if self.latest_bgr0 is None:
             self._show_toast(tr("cam_wait_preview"), 2.0)
             return
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         out_path = os.path.join(self.pictures_dir, f"antiX-Touch_{ts}.jpg")
+        w, h = self.latest_size
+        raw = self.latest_bgr0
         try:
-            self.latest_pixbuf.savev(out_path, "jpeg", ["quality"], ["92"])
+            res = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "rawvideo", "-pix_fmt", "bgr0",
+                    "-s", f"{w}x{h}", "-i", "pipe:0",
+                    "-frames:v", "1", "-q:v", "2",
+                    out_path,
+                ],
+                input=raw, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=4.0
+            )
+            if res.returncode != 0 or not os.path.exists(out_path):
+                raise RuntimeError(res.stderr.decode("utf-8", "ignore").strip() or "ffmpeg save failed")
             self.flash_until = time.monotonic() + 0.22
             self._refresh_gallery_thumb()
             self._show_toast(tr("cam_photo_saved", name=os.path.basename(out_path)), 2.5)
@@ -630,7 +703,7 @@ class CameraApp(Gtk.Window):
         if fresh:
             self.cameras = fresh
         if len(self.cameras) <= 1:
-            self._show_toast(tr("cam_only_one"), 2.6)
+            self._show_toast(tr("cam_only_one"), 3.0)
             return
         self._start_camera((self.cam_idx + 1) % len(self.cameras))
 
@@ -693,9 +766,8 @@ class CameraApp(Gtk.Window):
         bar_h = 104
         vp_h = max(120, H - bar_h)
 
-        if self.latest_pixbuf is not None:
-            pw = self.latest_pixbuf.get_width()
-            ph = self.latest_pixbuf.get_height()
+        if self.latest_surface is not None:
+            pw, ph = self.latest_size
             scale = min((W - 16) / pw, (vp_h - 16) / ph)
             dw, dh = pw * scale, ph * scale
             dx, dy = (W - dw) / 2.0, (vp_h - dh) / 2.0
@@ -705,7 +777,7 @@ class CameraApp(Gtk.Window):
             cr.clip()
             cr.translate(dx, dy)
             cr.scale(scale, scale)
-            Gdk.cairo_set_source_pixbuf(cr, self.latest_pixbuf, 0, 0)
+            cr.set_source_surface(self.latest_surface, 0, 0)
             cr.paint()
             cr.restore()
 
@@ -796,6 +868,7 @@ class CameraApp(Gtk.Window):
         cx = W / 2.0
         span = min(155, max(82, W * 0.20))
 
+        # 1. Gallery thumbnail shortcut
         gx = cx - span * 1.45
         gs = 58
         self.btn_gallery = (gx - gs / 2, cy - gs / 2, gs, gs)
@@ -832,6 +905,7 @@ class CameraApp(Gtk.Window):
         cr.set_source_rgba(0.88, 0.94, 1.0, 0.75)
         cr.stroke()
 
+        # 2. Photo shutter button
         sx = cx - span * 0.42
         sr = 34
         self.btn_shutter = (sx - sr, cy - sr, sr * 2, sr * 2)
@@ -843,6 +917,7 @@ class CameraApp(Gtk.Window):
         cr.set_source_rgba(0.97, 0.98, 1.0, 0.98)
         cr.fill()
 
+        # 3. Video record button
         vx = cx + span * 0.48
         vr = 30
         self.btn_record = (vx - vr, cy - vr, vr * 2, vr * 2)
@@ -859,6 +934,7 @@ class CameraApp(Gtk.Window):
             cr.set_source_rgb(0.92, 0.22, 0.24)
             cr.fill()
 
+        # 4. Switch camera button
         kx = cx + span * 1.45
         kr = 28
         self.btn_switch = (kx - kr, cy - kr, kr * 2, kr * 2)
