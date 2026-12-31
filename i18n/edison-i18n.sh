@@ -272,6 +272,24 @@ edison_tr() {
     zh:tcfg_rotate) echo "↻  旋转屏幕 90°" ;;
     ja:tcfg_rotate) echo "↻  画面を 90° 回転" ;;
 
+    en:tcfg_rot_unlocked) echo "🔓  Auto-rotation: ON (tap to lock)" ;;
+    es:tcfg_rot_unlocked) echo "🔓  Giro automático: ACTIVO (toca para bloquear)" ;;
+    fr:tcfg_rot_unlocked) echo "🔓  Rotation auto : ACTIVE (verrouiller)" ;;
+    zh:tcfg_rot_unlocked) echo "🔓  自动旋转：已开启（点击锁定）" ;;
+    ja:tcfg_rot_unlocked) echo "🔓  自動回転：ON（タップでロック）" ;;
+
+    en:tcfg_rot_locked) echo "🔒  Auto-rotation: LOCKED (tap to unlock)" ;;
+    es:tcfg_rot_locked) echo "🔒  Giro automático: BLOQUEADO (toca para desbloquear)" ;;
+    fr:tcfg_rot_locked) echo "🔒  Rotation auto : VERROUILLÉE (déverrouiller)" ;;
+    zh:tcfg_rot_locked) echo "🔒  自动旋转：已锁定（点击解锁）" ;;
+    ja:tcfg_rot_locked) echo "🔒  自動回転：ロック中（タップで解除）" ;;
+
+    en:tcfg_bluetooth) echo "ᛒ  Bluetooth devices..." ;;
+    es:tcfg_bluetooth) echo "ᛒ  Dispositivos Bluetooth..." ;;
+    fr:tcfg_bluetooth) echo "ᛒ  Appareils Bluetooth..." ;;
+    zh:tcfg_bluetooth) echo "ᛒ  蓝牙设备管理..." ;;
+    ja:tcfg_bluetooth) echo "ᛒ  Bluetooth デバイス..." ;;
+
     en:tcfg_active) echo "[Active]" ;;
     es:tcfg_active) echo "[Activo]" ;;
     fr:tcfg_active) echo "[Actif]" ;;
@@ -322,6 +340,7 @@ edison_tr() {
     ja:upd_err_root) echo "スクリプトの更新には管理者 (sudo) 権限が必要です。" ;;
 
     *)
+      # Fallback to English if missing
       if [ "$lang" != "en" ]; then
         EDISON_I18N_LANG="en" edison_tr "$key"
       else
