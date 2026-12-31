@@ -6,9 +6,9 @@ TaskBarShowWorkspaces=0
 TaskBarShowShowDesktopButton=1
 TaskBarShowWindowListMenu=0
 TaskBarShowClock=1
-TaskBarShowCPUStatus=1
-TaskBarShowMEMStatus=1
-TaskBarShowNetStatus=1
+TaskBarShowCPUStatus=0
+TaskBarShowMEMStatus=0
+TaskBarShowNetStatus=0
 TaskBarShowMailboxStatus=0
 TimeFormat="%H:%M"
 DateFormat="%a %d %b"
@@ -27,12 +27,12 @@ MenuMouseTracking=0
 MenuActivateDelay=40
 SubmenuMenuActivateDelay=300
 ClickMotionDelay=200
+# Clean bottom-right taskbar tray spacing & matching clock font
+TrayDrawBevel=0
+TrayIconMaxWidth=72
+TrayIconMaxHeight=36
+ClockFontNameXft="Noto Sans:size=12:bold"
 TaskBarShowAPMStatus=0
 TaskBarShowAPMAuto=0
 TaskBarShowAPMGraph=0
 TaskBarShowAPMTime=0
-BatteryPollingPeriod=5
-ColorApm="rgb:0F/17/2A"
-ColorApmBattery="rgb:4A/DE/80"
-ColorApmLine="rgb:38/BD/F8"
-ApmFontNameXft="Noto Sans:size=10:bold"
